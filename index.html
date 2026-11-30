@@ -7,6 +7,9 @@
         <title>Edirom Mobile</title>
     <link rel="preload" href="resources/fonts/montserrat/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
     <script src="resources/js/main.js" type="module"></script>
+    <!-- Derives the annotation badges' glyph symbols from the annotation CSS (a plain script of Edirom-Frontend,
+         exposing EdiromOnline.getAnnotationSymbol). Used by annotationSymbols.js. -->
+    <script defer src="../resources/js/annotation-symbols.js"></script>
     <!-- The web components are submodules of Edirom-Frontend (resources/js/), not of this
          repository. This page is served from <frontend>/mobile/, so they are one level up.
          They must stay siblings: they import each other as ../edirom-core-web-components/... -->

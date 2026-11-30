@@ -1,5 +1,7 @@
 import { getMeasurePage, getMeasuresOnPage, getAnnotationsOnPage } from "./api.js";
 import { loadLinks } from "./linkController.js";
+import { getAnnotationSymbol, whenAnnotationSymbolsReady } from "./annotationSymbols.js";
+import { groupAnnotationsWithMeasures } from "./overlayZones.js";
 
 // How long a fresh viewer may take to draw its first tile before the initial page/zone is applied anyway.
 const IMAGE_READY_TIMEOUT_MS = 5000;
@@ -142,9 +144,14 @@ async function loadPageAnnotations(imageDoc, pageId) {
     const generation = imageDoc.generation;
     const annotations = (await getAnnotationsOnPage(imageDoc.doc, pageId, imageDoc.edition)) || [];
     if (generation !== imageDoc.generation) return annotations;
+    // The badges' symbols are measured on the real glyphs, which needs the glyph fonts to be loaded.
+    await whenAnnotationSymbolsReady(annotations.map(annotation => (annotation.categories || "").trim()));
+    if (generation !== imageDoc.generation) return annotations;
     const page = imageDoc.pageIdToIndex.get(pageId);
     for (const annotation of annotations) {
         const categories = (annotation.categories || "").trim();
+        // The glyph of the category, drawn by the viewer as a centred SVG (undefined: no glyph, e.g. iconHtml)
+        const symbol = getAnnotationSymbol(categories);
         const priority = (annotation.priority || "").trim();
         const iconHtml = categories.split(/\s+/).map(c => ANNOTATION_ICON_MARKUP[c]).find(Boolean) || "";
         for (const shape of annotation.plist || []) {
@@ -157,7 +164,7 @@ async function loadPageAnnotations(imageDoc, pageId) {
                 ulx: Number(shape.ulx), uly: Number(shape.uly), lrx: Number(shape.lrx), lry: Number(shape.lry),
                 containerClass: "annotation",
                 innerClass: ["annotIcon", categories, priority, shape.type].filter(Boolean).join(" "),
-                iconHtml, group,
+                iconHtml, symbol, group,
                 // zone-click reports this; it is the URI loadLinks needs to open the annotation.
                 dataId: annotation.uri,
                 filters: [categories, priority].filter(Boolean).join(" ")
@@ -251,7 +258,7 @@ export function createViewerSession(viewer, imageDoc) {
                 if (key === activeZoneKey && key !== targetKey) continue;
                 zones[key] = zone;
             }
-            Object.assign(zones, imageDoc.overlayZones);
+            Object.assign(zones, groupAnnotationsWithMeasures(imageDoc.overlayZones));
             viewer.setAttribute("zones-data", JSON.stringify(zones));
         },
 

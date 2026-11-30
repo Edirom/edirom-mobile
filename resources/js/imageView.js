@@ -6,6 +6,7 @@ import { buildTileSource, resolveImagePrefix } from "./imageServer.js";
 import { splitTargetIntoDocAndIds } from "./utils.js";
 import { createImageDocument, createViewerSession } from "./imageViewerSession.js";
 import { createMeasureStack } from "./measureStackView.js";
+import { ensureAnnotationStylesheets } from "./annotationSymbols.js";
 import { hasVoices, findGroupIndex, matchingGroups, defaultVoiceSelection } from "./measureVoices.js";
 
 // Overlay toggles (measure numbers, annotations) are remembered for the browser session: a freshly built image
@@ -116,14 +117,18 @@ function findNearestIndex(arr, value, referenceIndex) {
 export function buildImageView(target, config = {}) {
     // Host stylesheets that are cloned into the viewers' shadow roots: the measure number / annotation badge
     // rules of the Frontend, Mobile's touch adjustments, and the edition's own CSS (like Edirom-Frontend).
-    const overlayStylesheets = [
-        new URL("resources/css/annotation-style.css", getFrontendBaseUrl()).href,
-        new URL("resources/css/image-overlays.css", document.baseURI).href
-    ];
+    const annotationStyle = new URL("resources/css/annotation-style.css", getFrontendBaseUrl()).href;
+    const imageOverlays = new URL("resources/css/image-overlays.css", document.baseURI).href;
+    let editionStyle = null;
     const additionalCssPath = getPreference("additional_css_path");
     if (typeof additionalCssPath === "string" && additionalCssPath.includes("/db/")) {
-        overlayStylesheets.push(new URL(additionalCssPath.split("/db/")[1], getFrontendBaseUrl()).href);
+        editionStyle = new URL(additionalCssPath.split("/db/")[1], getFrontendBaseUrl()).href;
     }
+    const overlayStylesheets = [annotationStyle, imageOverlays, editionStyle].filter(Boolean);
+
+    // The annotation badges' symbols are derived from the Frontend's and the edition's CSS (and its glyph fonts),
+    // which therefore have to be loaded into the page as well, not only into the viewers' shadow roots.
+    ensureAnnotationStylesheets([annotationStyle, editionStyle].filter(Boolean));
 
     function configureViewer(viewer, { stacked = false } = {}) {
         // Sequence mode: OSD shows one page at a time and only loads that page's
