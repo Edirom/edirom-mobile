@@ -1,34 +1,38 @@
 # Edirom Mobile
 
-## Overview
+Interface of [Edirom Online](https://github.com/Edirom/Edirom-Online) for smartphones and tablets. It reads the same editions as the desktop interface, but shows one view at a time in a layout made for touch screens. Devices can join a [Connected Workspace](https://github.com/Edirom/edirom-connected-workspace), also together with the desktop interface.
 
-Edirom Mobile is the mobile web client for navigating editions, works, concordances, and view windows in the Edirom ecosystem.
+For what Edirom Mobile does for users and editors, see the [Edirom Mobile documentation](https://github.com/Edirom/Edirom-Online/blob/develop/docs/edirom-mobile.md) of Edirom Online. This README describes the part that is specific to this repository.
 
 ## Deployment
 
 Edirom Mobile is not a standalone application. It is a submodule of [Edirom-Online-Frontend](https://github.com/Edirom/Edirom-Online-Frontend) (`mobile/`) and is copied into the Frontend's build, so it is served at `<frontend>/mobile/`:
 
 - The Frontend redirects mobile devices to `mobile/index.html` (`resources/js/device-gateway.js`) and offers a "switch to mobile" button on the desktop UI. Mobile links back with a "Switch to desktop view" entry in its menu.
-- Backend and WebSocket URLs are read from the Frontend's `../config.json`.
+- Backend and WebSocket URLs are read from the Frontend's `../config.json`. The labels come from the language files of [Edirom-Online-Backend](https://github.com/Edirom/Edirom-Online-Backend) (keys `mobile.*`).
 - The Edirom web components are **not** part of this repository. `index.html` loads them from the Frontend's submodules in `../resources/js/` (`edirom-concordance-navigator`, `edirom-navigator`, `edirom-annotation-view`, `edirom-text-viewer`, `edirom-image-viewer`, `edirom-controls`, `edirom-qr-code-scanner`, and `edirom-connected-workspace`, which is loaded on demand). They have to stay siblings in that directory, because they import each other (for example `../edirom-core-web-components/src/edirom-icon.js`).
 
-To develop locally, check out Edirom-Online-Frontend with its submodules (`git submodule update --init --recursive`) and serve its build. The WebSocket server for the connected workspace is started from [edirom-ws-server](https://github.com/Edirom/edirom-ws-server).
-
-## Startup URL Parameters
+## URL parameters
 
 Edirom Mobile supports deep-linking through these URL parameters:
 
-- `edition`: Edition ID
-- `work`: Work ID
-- `connection`: Concordance connection ID
-- `lang`: UI language, `de` or `en` (see [Language](#language))
-- `uri`: a document to open, e.g. `xmldb:exist:///db/apps/ed1/sources/source1.xml#surface_12`. The same parameter as in Edirom-Frontend's Desktop UI. It needs `edition`.
+| Parameter | Description |
+|---|---|
+| `edition` | Edition ID |
+| `work` | Work ID |
+| `connection` | Concordance connection ID |
+| `lang` | UI language, `de` or `en` (see [Language](#language)) |
+| `uri` | A document to open, e.g. `xmldb:exist:///db/apps/ed1/sources/source1.xml#surface_12`. The same parameter as in Edirom-Online-Frontend's desktop UI. It needs `edition`. |
+| `session` | ID of a Connected Workspace session to join, as in the invite links of the workspace. |
+
+`ui=mobile` and `ui=desktop` are read by the Frontend (`device-gateway.js`) and decide which interface opens, whatever the device.
 
 Example:
 
 ```text
 http://localhost:8089/mobile/index.html?edition=edirom_edition_example&work=edirom_work_291f7ad8-9bb8-45eb-9186-801dec2f80d9&connection=test2
 ```
+
 
 ## Preferences
 
@@ -54,19 +58,9 @@ Edirom Mobile reads the edition's preferences (`prefs.xml`, see `resources/js/pr
 
   Set it whenever the scanner is on: it is also what decides which URLs Mobile may fetch (see below).
 
-### What a scanned QR code does
+## Styling
 
-1. A **document URI** (`xmldb:exist://…`) opens in a view.
-2. A link to **Mobile itself** (its own page, or Edirom-Frontend's root, which forwards to Mobile; not with `ui=desktop`) is applied in the running app: edition, work and connection change in place. This includes the **invite QR code of a connected workspace session**: the scanning device joins that session without reloading the page. What is open is not reloaded either: if the link names the edition and work that are open (by short id or by `doc` URI) and no connection, the app stays as it is (navigator, views, connection); with a connection only that is selected; another work of the open edition skips the edition's initialization (`resources/js/contextPlan.js`).
-
-   Steps 1 and 2 are accepted whatever `qr_regex` says, because nothing leaves the app. They are told apart by the code (`isInternalTarget` in `resources/js/targets.js`), not by a pattern, so the decision always agrees with what is then done with the code.
-3. Any **other `http(s)` URL** is asked for its target once, as it may be a *short link* such as `https://qr.example.com/aGq`: Mobile fetches it with `Accept: application/json` and expects `{"url": "<target>"}`. The target is then handled like a scanned code (steps 1 and 2; any other web page is opened in this tab), but not asked for again. If the request fails (no network, no CORS headers, an error, no valid answer) the URL is opened in this tab as it is.
-
-The resolver only has to answer such requests with JSON and CORS headers; Mobile knows no host names (see `resources/js/shortLinkResolver.js`). Only `http(s)` and `xmldb:` targets are accepted.
-
-## Theming
-
-Colours are not hard-coded. `resources/css/theme-edirom.css` defines the palette as CSS custom properties (the Edirom grey palette, with the names used by Edirom-Frontend's `eo-palette.css`) and is loaded before `styles.css`:
+Colours are not hard-coded. `resources/css/theme-edirom.css` defines the palette as CSS custom properties (the Edirom grey palette, with the names used by Edirom-Online-Frontend's `eo-palette.css`) and is loaded before `styles.css`:
 
 | Token | Default | Used for |
 |---|---|---|
@@ -77,3 +71,22 @@ Colours are not hard-coded. `resources/css/theme-edirom.css` defines the palette
 | `--eo-background` | `#586e75` | not used by Mobile at the moment |
 
 `styles.css` maps these to the generic `--primary-color`, `--secondary-color` and `--tertiary-color` that the web components read. To use another colour scheme, load a file that sets the same `--eo-*` names instead of `theme-edirom.css`.
+
+## Development
+
+Edirom Mobile runs inside the Frontend. To try a change, clone the Frontend with its submodules, work in its `mobile/` folder, build the Frontend as described in its [README](https://github.com/Edirom/Edirom-Online-Frontend#building-locally) and serve the build together with a backend:
+
+```sh
+git clone --recurse-submodules https://github.com/Edirom/Edirom-Online-Frontend.git
+cd Edirom-Online-Frontend/mobile
+```
+
+A change here reaches Edirom Online once the submodule pointer of the Frontend has been updated.
+
+## Contributing
+
+Please report problems and wishes in the [issues of Edirom-Online](https://github.com/Edirom/Edirom-Online/issues) and see its [CONTRIBUTING](https://github.com/Edirom/Edirom-Online/blob/develop/CONTRIBUTING.md) file. For questions, see [Get in touch](https://github.com/Edirom/Edirom-Online#get-in-touch).
+
+## License
+
+Edirom Mobile is released to the public under the terms of the [MIT](LICENSE) open source license.
