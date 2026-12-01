@@ -227,8 +227,9 @@ async function runUrlParams(urlParams) {
 
 /**
  * Opens a document in a view window on top of the navigator, so that "Back" returns to the navigator. The viewer
- * follows from the id of the link (see viewSelection.js). If the document cannot be opened (it does not exist, or
- * has no view Mobile can show), the user stays where the navigation to the edition and work left them.
+ * follows from the id of the link (see viewSelection.js). If the document has no view Mobile can show, the window
+ * says so (see `createViewWindow`). If it cannot be opened at all (it does not exist), the user stays where the
+ * navigation to the edition and work left them.
  * @param {string} documentLink - The document URI with its optional `#id`
  * @returns {Promise<void>}
  */

@@ -96,19 +96,18 @@ export async function createViewWindow(target, config = {}, {
     // No data, or the user went somewhere else while it was loading (e.g. pressed Back)
     if (!linkData || !isCurrentNavigation(navigation)) return false;
 
-    let availableViews = reduceToAvailableViews(linkData.views);
-    if (availableViews.length === 0) {
-        console.warn("No available views to load.");
-        return false;
-    }
-    // The requested view, else the one the id of the target implies (like Desktop), else the default view
+    let availableViews = reduceToAvailableViews(linkData.views ?? []);
+    // The requested view, else the one the id of the target implies (like Desktop), else the default view.
+    // Null if Mobile can show none of the document's views: the window is still built, with a message.
     const activeView = chooseInitialView({
         requested: requestedView,
         internalIdType: linkData.internalIdType,
         availableViews
     });
     // The view window is built once what is on screen has been captured (switchPage calls the function)
-    return await switchPage("views", () => buildViewsContainer(linkData, activeView, availableViews, target, config, restore), {
+    return await switchPage("views", () => activeView === null
+        ? buildEmptyViewsContainer(linkData, target)
+        : buildViewsContainer(linkData, activeView, availableViews, target, config, restore), {
         history: historyMode,
         navigation
     });
@@ -231,6 +230,51 @@ function buildViewsContainer(linkData, activeView, availableViews, target, confi
 }
 
 /**
+ * Assembles the views page for a document that has no view Mobile can show (e.g. only a Verovio or a 3D view): the
+ * same container and header as a view window, without the view selector, and a message instead of a view. The
+ * window takes part in "Back" and in "Switch to desktop view" like any other: it is captured by its target
+ * alone, and Desktop can open the document in a viewer that Mobile lacks.
+ * @param {Object} linkData - Link target data (used for the title)
+ * @param {string} target - The document URI of the window
+ * @returns {HTMLElement} The views container element
+ */
+function buildEmptyViewsContainer(linkData, target) {
+    const viewsContainer = document.createElement("div");
+    viewsContainer.id = "views-container";
+    viewsContainer.appendChild(buildViewHeader(linkData, [], null));
+
+    const viewContent = document.createElement("div");
+    viewContent.id = "view-content";
+    const message = document.createElement("p");
+    message.classList.add("no-view-message");
+    message.textContent = getLangString("mobile.Views_noViewAvailable", "No view available for this document yet");
+    viewContent.appendChild(message);
+    viewsContainer.appendChild(viewContent);
+
+    const controlBarWrapper = document.createElement("div");
+    controlBarWrapper.id = "view-control-bar-wrapper";
+    viewsContainer.appendChild(controlBarWrapper);
+
+    // The state of the view before must not stay: it would be captured as this window's, and its data written in
+    currentViewAvailableViews = [];
+    currentViewUpdate = async () => ({ mainData: null, subsetData: null });
+    currentViewSetData = () => { };
+    currentViewMainData = null;
+    currentViewSubsetData = null;
+    currentViewFilterState = null;
+    currentViewFilterButton = null;
+    currentViewControlBarWidget = null;
+    currentViewTarget = target;
+    currentViewType = null;
+    currentViewCaptureState = null;
+    currentViewGetCurrentInternalId = null;
+    currentViewLeaveOnBack = null;
+    setAppState({ viewWindow: { view: null, target, viewSpecificTarget: target } });
+
+    return viewsContainer;
+}
+
+/**
  * Dispatches to the appropriate view-type-specific builder. Each builder
  * constructs the view web component, its control bar, wires up their
  * bidirectional event listeners, and returns an update function for fetching
@@ -288,6 +332,26 @@ function buildViewHeader(linkData, availableViews, activeView) {
     const viewHeader = document.createElement("div");
     viewHeader.id = appConfig.viewHeaderId;
 
+    // Without a view there is nothing to select: only the title is shown
+    if (availableViews.length > 0) viewHeader.appendChild(buildViewSelector(availableViews, activeView, viewHeaderContainer));
+
+    const titleEl = document.createElement("div");
+    titleEl.classList.add("view-title");
+    titleEl.textContent = linkData.title || "";
+    viewHeader.appendChild(titleEl);
+    viewHeaderContainer.appendChild(viewHeader);
+    return viewHeaderContainer;
+}
+
+/**
+ * Builds the view selector: the icon and dropdown of the view on screen. Choosing another view dispatches a
+ * `switch-view-request` from the header.
+ * @param {Object[]} availableViews - The views to show as options (at least one)
+ * @param {string} activeView - The currently active view type
+ * @param {HTMLElement} viewHeaderContainer - The header that dispatches the request
+ * @returns {HTMLElement} The selector container element
+ */
+function buildViewSelector(availableViews, activeView, viewHeaderContainer) {
     const selectContainer = document.createElement("div");
     selectContainer.classList.add("view-select-container");
 
@@ -322,14 +386,7 @@ function buildViewHeader(linkData, availableViews, activeView) {
     });
 
     selectContainer.appendChild(viewSelect);
-    viewHeader.appendChild(selectContainer);
-
-    const titleEl = document.createElement("div");
-    titleEl.classList.add("view-title");
-    titleEl.textContent = linkData.title || "";
-    viewHeader.appendChild(titleEl);
-    viewHeaderContainer.appendChild(viewHeader);
-    return viewHeaderContainer;
+    return selectContainer;
 }
 
 /**

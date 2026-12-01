@@ -436,6 +436,19 @@ h2 {
   box-shadow: rgba(0, 0, 0, 0.40) 0px 0px 2px 2px;
 }
 
+/* The message of a view window without a view (views.js, buildEmptyViewsContainer) */
+#view-content .no-view-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  padding: 0 24px;
+  box-sizing: border-box;
+  text-align: center;
+  color: color-mix(in oklch, var(--eo-primary) 60%, transparent);
+}
+
 /* ── Measure view of part-wise sources: one row per voice (measureStackView.js) ── */
 
 .measure-stack {
