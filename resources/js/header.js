@@ -49,7 +49,7 @@ function buildHeaderMenu() {
     const aboutIcon = document.createElement("edirom-icon");
     aboutIcon.setAttribute("name", "eo_about");
     aboutLink.appendChild(aboutIcon);
-    aboutLink.appendChild(document.createTextNode(getLangString("mobile.Header_about", "About")));
+    aboutLink.appendChild(document.createTextNode(getLangString("view.desktop.TaskBar_about", "About")));
     aboutLink.setAttribute("role", "button");
     aboutLink.setAttribute("tabindex", "0");
     aboutLink.addEventListener("click", (event) => {
