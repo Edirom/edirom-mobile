@@ -163,23 +163,29 @@ export function setupHeaderMenu() {
 }
 
 /**
- * Renders or updates the work selector in the header. Creates a `<select>` element
- * inside `#header-edition-name` if it does not yet exist, then populates it with
- * one option per work in the current edition. The currently active work is pre-selected.
- * Also updates `document.title` to the active work's title.
+ * Renders or updates the work title in the header (`#header-edition-name`). As on the desktop, it is a `<select>`
+ * with one option per work only if the edition has several works (the active one pre-selected); with a single
+ * work there is nothing to choose, so the title is plain text. Also updates `document.title` to the active work's title.
  */
 export function setWorkTitle() {
-    let container = document.getElementById("header-edition-name");
+    const container = document.getElementById("header-edition-name");
 
     if (!container) return;
 
-    let wrapper = container.querySelector(".work-selector-wrapper");
-    let select;
+    document.title = appState.work.title;
 
-    if (!wrapper) {
-        container.innerHTML = "";
+    if (appState.worksInEdition.length < 2) {
+        const title = document.createElement("span");
+        title.className = "work-title";
+        title.textContent = appState.work.title;
+        container.replaceChildren(title);
+        return;
+    }
 
-        wrapper = document.createElement("div");
+    let select = container.querySelector(".work-selector-wrapper select");
+
+    if (!select) {
+        const wrapper = document.createElement("div");
         wrapper.className = "work-selector-wrapper";
 
         select = document.createElement("select");
@@ -195,22 +201,15 @@ export function setWorkTitle() {
         });
 
         wrapper.appendChild(select);
-        container.appendChild(wrapper);
-    } else {
-        select = wrapper.querySelector("select");
+        container.replaceChildren(wrapper);
     }
 
     // Populate or update options
-    select.innerHTML = "";
-    appState.worksInEdition.forEach(work => {
+    select.replaceChildren(...appState.worksInEdition.map((work) => {
         const option = document.createElement("option");
         option.value = work.id;
         option.textContent = work.title;
-        if (work.id === appState.work.id) {
-            option.selected = true;
-        }
-        select.appendChild(option);
-    });
-
-    document.title = appState.work.title;
+        option.selected = work.id === appState.work.id;
+        return option;
+    }));
 }

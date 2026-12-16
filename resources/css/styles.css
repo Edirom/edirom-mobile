@@ -187,6 +187,17 @@ body > header > div:last-child {
   -webkit-user-select: none;
 }
 
+/* A single view: same place and size as the dropdown, without its border */
+#view-header .view-select-container .view-label {
+  max-width: 140px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: 1px solid transparent;
+  padding: 4px 4px 4px 29px;
+  font-size: 14px;
+}
+
 #view-header .view-title {
   margin-left: auto;
   text-align: right;
@@ -354,6 +365,13 @@ h2 {
   display: flex; /* Ensures the wrapper can be centered */
   align-items: center;
   justify-content: center;
+}
+
+/* The title of an edition with a single work */
+#header-edition-name .work-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .work-selector-wrapper {

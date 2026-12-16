@@ -319,7 +319,7 @@ function buildView(viewType, target, config = {}) {
 }
 
 /**
- * Builds the view header element containing a view-type selector dropdown and a title.
+ * Builds the view header element containing the view type (a dropdown if there are several) and a title.
  * @param {Object} linkData - Link target data, used for the title
  * @param {Object[]} availableViews - The views to show as options in the selector
  * @param {string} activeView - The currently active view type
@@ -344,8 +344,8 @@ function buildViewHeader(linkData, availableViews, activeView) {
 }
 
 /**
- * Builds the view selector: the icon and dropdown of the view on screen. Choosing another view dispatches a
- * `switch-view-request` from the header.
+ * Builds the view selector: the icon and name of the view on screen. With several views the name is a dropdown,
+ * and choosing another view dispatches a `switch-view-request` from the header; a single view is plain text.
  * @param {Object[]} availableViews - The views to show as options (at least one)
  * @param {string} activeView - The currently active view type
  * @param {HTMLElement} viewHeaderContainer - The header that dispatches the request
@@ -360,6 +360,14 @@ function buildViewSelector(availableViews, activeView, viewHeaderContainer) {
     viewIcon.setAttribute("name", activeViewConfig?.icon || "visibility");
     viewIcon.setAttribute("size", "1.3em");
     selectContainer.appendChild(viewIcon);
+
+    if (availableViews.length === 1) {
+        const viewLabel = document.createElement("span");
+        viewLabel.classList.add("view-label");
+        viewLabel.textContent = availableViews[0].label || availableViews[0].type;
+        selectContainer.appendChild(viewLabel);
+        return selectContainer;
+    }
 
     const viewSelect = document.createElement("select");
     viewSelect.setAttribute("aria-label", getLangString("view.window.TopBar_View", "View"));
