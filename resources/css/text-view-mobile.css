@@ -1,0 +1,110 @@
+/* Mobile's adjustments to the TEI text styles shared with Edirom-Frontend (../resources/css/text-view.css, loaded
+   before this file). Everything else about how a text looks comes from that file, so that a text looks the same in
+   both apps. */
+
+/* The text font of Edirom-Frontend (its theme's font stack). The font files are part of the Frontend build
+   (resources/fonts/), one level above Mobile: three levels above this file. */
+@font-face {
+    font-family: 'PT Sans';
+    src: url('../../../resources/fonts/PTSans/PTS55F-webfont.woff') format('woff');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'PT Sans';
+    src: url('../../../resources/fonts/PTSans/PTS56F-webfont.woff') format('woff');
+    font-weight: normal;
+    font-style: italic;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'PT Sans';
+    src: url('../../../resources/fonts/PTSans/PTS75F-webfont.woff') format('woff');
+    font-weight: bold;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'PT Sans';
+    src: url('../../../resources/fonts/PTSans/PTS76F-webfont.woff') format('woff');
+    font-weight: bold;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* The backend's text HTML links the TEI Consortium's tei.css, which styles `body` (margin, padding, colours, font).
+   It applies to the whole page while a text is shown, as in Edirom-Frontend, whose ExtJS page is not affected by
+   it. Here the page keeps the values of styles.css (`html body` outweighs tei.css's `body`). */
+html body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--tertiary-color);
+    font-family: Montserrat, 'Montserrat Fallback', sans-serif;
+}
+
+/* The text scrolls in this wrapper (text view and About page). It is the containing block of the text's absolutely
+   positioned parts, so that they scroll along. */
+.text-view-scroller {
+    position: relative;
+    height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background-color: #ffffff;
+}
+
+.textViewContent {
+    /* Font and colour of Edirom-Frontend's text windows, which take them from the ExtJS theme ($font-family) */
+    font-family: 'PT Sans', 'Open Sans', 'Courier New', 'Helvetica Neue', Helvetica, 'Myriad Pro', ScalaSans, Arial, sans-serif;
+    font-weight: normal;
+    color: #000000;
+}
+
+/* A phone has no room for Edirom-Frontend's 3em side margins. Edition stylesheets may set them for
+   `.textViewContent` as well, hence the more specific selector. */
+.text-view-scroller > .textViewContent {
+    margin: 1em;
+}
+
+/* Mobile's own headings are centred (styles.css), the text's are not */
+.textViewContent h1,
+.textViewContent h2 {
+    text-align: start;
+}
+
+/* Edirom-Frontend's text layout uses fixed widths of up to 24em (about 380px), wider than many phones */
+.textViewContent h2,
+.textViewContent h3,
+.textViewContent span.caption,
+.textViewContent div.speaker,
+.textViewContent p.center,
+.textViewContent div.right,
+.textViewContent span.center,
+.textViewContent .stage.center {
+    max-width: 100%;
+}
+
+.textViewContent img {
+    max-width: 100%;
+    height: auto;
+}
+
+/* Edirom-Frontend puts the page numbers into its wide left margin. Here they get a line of their own. */
+.textViewContent .pagebreak {
+    position: static;
+    margin-bottom: 0;
+}
+
+/* Annotation badges, as Edirom-Frontend's theme adds to the annotation stylesheet. The stylesheet makes every
+   `.annotation` a flex box with !important, which hidden badges have to override. */
+.textViewContent .annotation .annotIcon {
+    margin: 3px auto;
+    cursor: pointer;
+}
+
+.textViewContent .annotation[hidden] {
+    display: none !important;
+}

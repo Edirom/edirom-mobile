@@ -34,7 +34,8 @@ const REQUESTS = [
     ["getParts.xql", () => api.getParts("uri", "ed")],
     ["getMeasuresOnPage.xql", () => api.getMeasuresOnPage("uri", "page", "ed")],
     ["getAnnotationsOnPage.xql", () => api.getAnnotationsOnPage("uri", "page", "ed")],
-    ["getText.xql", () => api.getText("uri", "ed")],
+    ["getAnnotationsInText.xql", () => api.getAnnotationsInText("uri", "ed")],
+    ["getChapters.xql", () => api.getChapters("uri")],
     ["getAnnotations.xql", () => api.getAnnotations("ed", "uri")],
     ["getConcordances.xql", () => api.getConcordances("ed", "work")],
     ["getEdition.xql", () => api.getEdition("ed")],
@@ -115,4 +116,24 @@ test("getMeasure and getParts send the document and the measure reference", asyn
     assert.equal(calls[0].url.searchParams.get("edition"), "ed");
     assert.equal(calls[1].url.searchParams.get("uri"), "xmldb:exist:///db/source.xml");
     assert.equal(calls[1].url.searchParams.get("edition"), "ed");
+});
+
+test("getDocumentHtml asks the document API for the text as Edirom-Frontend does, in the current language", async () => {
+    appState.language = "de";
+    await api.getDocumentHtml("xmldb:exist:///db/text.xml");
+    const { url } = calls[0];
+    assert.equal(url.pathname, "/api/document");
+    assert.equal(url.searchParams.get("resource"), "xmldb:exist:///db/text.xml");
+    assert.equal(url.searchParams.get("idPrefix"), "textView_");
+    assert.equal(url.searchParams.get("mediaType"), "text/html");
+    assert.equal(url.searchParams.get("htmlProfile"), "edirom-text");
+    assert.equal(url.searchParams.get("lang"), "de");
+});
+
+test("getAnnotationsInText asks for the taxonomy classes and passes the edition", async () => {
+    await api.getAnnotationsInText("xmldb:exist:///db/text.xml", "ed");
+    const { url } = calls[0];
+    assert.equal(url.searchParams.get("uri"), "xmldb:exist:///db/text.xml");
+    assert.equal(url.searchParams.get("edition"), "ed");
+    assert.equal(url.searchParams.get("mode"), "taxonomies");
 });

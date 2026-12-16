@@ -12,7 +12,7 @@ let viewHeaderPresenceObserver;
  */
 export function updateLayoutMetrics() {
     const root = document.documentElement;
-    const header = document.querySelector("header");
+    const header = document.querySelector("body > header");
     const viewHeader = document.getElementById(appConfig.viewHeaderId);
     const viewportHeight = window.innerHeight;
 

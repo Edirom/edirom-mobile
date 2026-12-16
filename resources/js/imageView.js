@@ -6,31 +6,9 @@ import { buildTileSource, resolveImagePrefix } from "./imageServer.js";
 import { splitTargetIntoDocAndIds } from "./utils.js";
 import { createImageDocument, createViewerSession } from "./imageViewerSession.js";
 import { createMeasureStack } from "./measureStackView.js";
-import { ensureAnnotationStylesheets } from "./annotationSymbols.js";
+import { ensureAnnotationStylesheets, getAnnotationStylesheetUrl, getEditionOverlayStylesheetUrl, getFrontendBaseUrl } from "./annotationSymbols.js";
+import { readSessionOverlays, writeSessionOverlays } from "./overlayPreferences.js";
 import { hasVoices, findGroupIndex, matchingGroups, defaultVoiceSelection } from "./measureVoices.js";
-
-// Overlay toggles (measure numbers, annotations) are remembered for the browser session: a freshly built image
-// view starts with whatever the user last chose, in whichever document. sessionStorage ends with the browser
-// session; the module variable keeps the choice within the page where storage is blocked.
-const OVERLAY_STORAGE_KEY = "edirom-mobile.imageView.overlays";
-let _sessionOverlays = null;
-
-function readSessionOverlays() {
-    if (_sessionOverlays) return _sessionOverlays;
-    let stored = null;
-    try {
-        stored = JSON.parse(sessionStorage.getItem(OVERLAY_STORAGE_KEY));
-    } catch (e) { /* storage unavailable or malformed: fall back to the defaults */ }
-    _sessionOverlays = { measures: stored?.measures === true, annotations: stored?.annotations === true };
-    return _sessionOverlays;
-}
-
-function writeSessionOverlays(overlays) {
-    _sessionOverlays = overlays;
-    try {
-        sessionStorage.setItem(OVERLAY_STORAGE_KEY, JSON.stringify(overlays));
-    } catch (e) { /* storage unavailable: the module variable still holds it */ }
-}
 
 // The voice selection of the measure-based view is remembered per source document for the browser session
 // (like Edirom-Frontend it applies to all movements of the source), with the same fallback as the overlays.
@@ -54,15 +32,6 @@ function writeStoredVoices(doc, voiceIds) {
     try {
         sessionStorage.setItem(VOICE_STORAGE_KEY, JSON.stringify(_sessionVoices));
     } catch (e) { /* storage unavailable: the module variable still holds it */ }
-}
-
-/**
- * The URL of the Frontend root. Mobile is served from its `mobile/` directory, and relative URLs in the
- * preferences (image_prefix, additional_css_path) are written for the Frontend page, like `../config.json`.
- * @returns {string}
- */
-function getFrontendBaseUrl() {
-    return new URL("../", document.baseURI).href;
 }
 
 /**
@@ -117,13 +86,9 @@ function findNearestIndex(arr, value, referenceIndex) {
 export function buildImageView(target, config = {}) {
     // Host stylesheets that are cloned into the viewers' shadow roots: the measure number / annotation badge
     // rules of the Frontend, Mobile's touch adjustments, and the edition's own CSS (like Edirom-Frontend).
-    const annotationStyle = new URL("resources/css/annotation-style.css", getFrontendBaseUrl()).href;
+    const annotationStyle = getAnnotationStylesheetUrl();
     const imageOverlays = new URL("resources/css/image-overlays.css", document.baseURI).href;
-    let editionStyle = null;
-    const additionalCssPath = getPreference("additional_css_path");
-    if (typeof additionalCssPath === "string" && additionalCssPath.includes("/db/")) {
-        editionStyle = new URL(additionalCssPath.split("/db/")[1], getFrontendBaseUrl()).href;
-    }
+    const editionStyle = getEditionOverlayStylesheetUrl();
     const overlayStylesheets = [annotationStyle, imageOverlays, editionStyle].filter(Boolean);
 
     // The annotation badges' symbols are derived from the Frontend's and the edition's CSS (and its glyph fonts),

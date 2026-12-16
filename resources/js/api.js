@@ -79,12 +79,23 @@ async function fetchText(url) {
  * @returns {string} The URL including the query string
  */
 function buildUrl(endpoint, params = {}, backendUrl = appConfig.backendUrl) {
+    return buildBackendUrl(`data/xql/${endpoint}`, params, backendUrl);
+}
+
+/**
+ * Builds the URL of any backend path, with the same parameter and `lang` handling as `buildUrl`.
+ * @param {string} path - The path below the backend URL, e.g. `"api/document"`
+ * @param {Object<string, any>} [params] - The query parameters, in the order they should appear
+ * @param {string} [backendUrl] - The backend URL (defaults to the configured backend)
+ * @returns {string} The URL including the query string
+ */
+function buildBackendUrl(path, params = {}, backendUrl = appConfig.backendUrl) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
         if (value !== undefined && value !== null) query.append(key, value);
     }
     if (!query.has("lang")) query.set("lang", appState.language);
-    return `${backendUrl}data/xql/${endpoint}?${query}`;
+    return `${backendUrl}${path}?${query}`;
 }
 
 export async function getPages(uri, edition, backendUrl = appConfig.backendUrl) {
@@ -155,16 +166,38 @@ export async function getAnnotationsOnPage(uri, pageId, edition, backendUrl = ap
 }
 
 /**
- * Fetches the rendered HTML text for a document URI within an edition.
+ * Fetches a TEI text rendered as HTML, with the same request as Edirom-Frontend's text view (document API,
+ * HTML profile "edirom-text"). The interface terms in the text are in the current language.
  * @param {string} uri - The document URI to fetch text for
- * @param {string} edition - The edition URI
  * @param {string} [idPrefix] - The ID prefix applied to elements in the rendered HTML
  * @param {string} [backendUrl] - The backend URL (defaults to the configured backend)
  * @returns {Promise<string|null>} The rendered HTML string, or null on error
  */
-export async function getText(uri, edition, idPrefix = "textView_", backendUrl = appConfig.backendUrl) {
-    const textData = await fetchHtml(buildUrl("getText.xql", { edition, uri, idPrefix }, backendUrl));
-    return textData;
+export async function getDocumentHtml(uri, idPrefix = "textView_", backendUrl = appConfig.backendUrl) {
+    const params = { resource: uri, idPrefix, mediaType: "text/html", htmlProfile: "edirom-text" };
+    return fetchHtml(buildBackendUrl("api/document", params, backendUrl));
+}
+
+/**
+ * Fetches the annotations that point into a text, with the IDs of the text elements they point at.
+ * @param {string} uri - The text's document URI
+ * @param {string} edition - The edition URI
+ * @param {string} [backendUrl] - The backend URL (defaults to the configured backend)
+ * @returns {Promise<Array<{id: string, uri: string, plist: Array<{id: string}>, priority: string,
+ *   categories: string, taxonomyClasses?: string}>|null>} The annotations, or null on error
+ */
+export async function getAnnotationsInText(uri, edition, backendUrl = appConfig.backendUrl) {
+    return fetchJSON(buildUrl("getAnnotationsInText.xql", { uri, edition, mode: "taxonomies" }, backendUrl));
+}
+
+/**
+ * Fetches the chapters of a text: the targets of Edirom-Frontend's "Go to" menu.
+ * @param {string} uri - The text's document URI
+ * @param {string} [backendUrl] - The backend URL (defaults to the configured backend)
+ * @returns {Promise<Array<{id: string, name: string}>|null>} The chapters, or null on error
+ */
+export async function getChapters(uri, backendUrl = appConfig.backendUrl) {
+    return fetchJSON(buildUrl("getChapters.xql", { uri }, backendUrl));
 }
 
 /**

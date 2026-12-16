@@ -80,7 +80,8 @@ async function fetchCitationHtml(url) {
 
 /**
  * Builds and returns the About page: the CITATION.cff content of Edirom
- * Frontend and Backend (as on Desktop), rendered in an `edirom-text-viewer`.
+ * Frontend and Backend (as on Desktop), styled as a text like Desktop's About
+ * window (`.textViewContent`).
  * As on Desktop, the text is English only; just the page title and the license
  * label are translated.
  * @returns {Promise<HTMLElement>} The page container element
@@ -115,13 +116,16 @@ export async function buildAboutPage() {
             </section>`;
     }
 
-    const textViewer = document.createElement("edirom-text-viewer");
-    textViewer.classList.add("web-component");
-    textViewer.setAttribute("layout-mode", "mobile");
-    textViewer.setAttribute("html-data", intro + body);
+    const text = document.createElement("div");
+    text.className = "textViewContent";
+    text.innerHTML = intro + body;
+
+    const scroller = document.createElement("div");
+    scroller.className = "text-view-scroller";
+    scroller.appendChild(text);
 
     const page = document.createElement("div");
     page.id = "about-page";
-    page.appendChild(textViewer);
+    page.appendChild(scroller);
     return page;
 }

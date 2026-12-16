@@ -105,7 +105,8 @@ body {
   font-weight: 300;
 }
 
-header {
+/* `body >`: TEI texts are shown in the page itself and have header and footer elements of their own */
+body > header {
   position: relative;
   background-color: var(--mobile-bar-background);
   color: var(--mobile-bar-color);
@@ -117,17 +118,17 @@ header {
   gap: 20px;
 }
 
-header > div:first-child {
+body > header > div:first-child {
   flex: 0 0 10%;
 }
 
-header > div:nth-child(2) {
+body > header > div:nth-child(2) {
   flex: 1;
   text-align: center;
   min-width: 0;
 }
 
-header > div:last-child {
+body > header > div:last-child {
   flex: 0 0 10%;
   display: flex;
   justify-content: flex-end;
@@ -258,7 +259,7 @@ header > div:last-child {
   margin-right: 8px;
 }
 
-footer {
+body > footer {
   position: fixed;
   min-height: var(--base-footer-height);
   background-color: transparent;
@@ -274,7 +275,7 @@ footer {
 }
 
 /* Create an overlay to host ALL shadows. This ensures inset shadows render on top of children */
-footer::after {
+body > footer::after {
   content: "";
   position: absolute;
   top: 0;
@@ -582,7 +583,7 @@ edirom-concordance-navigator {
   overflow: hidden;
 }
 
-#about-page edirom-text-viewer {
+#about-page .text-view-scroller {
   height: 100%;
 }
 

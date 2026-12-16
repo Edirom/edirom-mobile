@@ -6,6 +6,45 @@
  * page, and wraps the Frontend helper.
  */
 
+import { appConfig } from "./config.js";
+import { getPreference } from "./preferenceController.js";
+
+/**
+ * The URL of the Frontend root. Mobile is served from its `mobile/` directory, and relative URLs in the
+ * preferences (image_prefix, additional_css_path) are written for the Frontend page, like `../config.json`.
+ * @returns {string}
+ */
+export function getFrontendBaseUrl() {
+    return new URL("../", document.baseURI).href;
+}
+
+/** @returns {string} The URL of the Frontend's annotation badge stylesheet */
+export function getAnnotationStylesheetUrl() {
+    return new URL("resources/css/annotation-style.css", getFrontendBaseUrl()).href;
+}
+
+/**
+ * The URL of the edition's own stylesheet (preference `additional_css_path`) as Edirom-Frontend loads it into its
+ * page (Application.js): on the backend's eXist server. It styles the edition's texts and annotation badges there.
+ * @returns {string|null} null when the edition has none
+ */
+export function getEditionStylesheetUrl() {
+    const additionalCssPath = getPreference("additional_css_path");
+    if (typeof additionalCssPath !== "string" || !additionalCssPath.includes("xmldb:exist:///db/")) return null;
+    return appConfig.backendUrl.split("apps/")[0] + additionalCssPath.split("xmldb:exist:///db/")[1];
+}
+
+/**
+ * The URL of the edition's own stylesheet as Edirom-Frontend's image viewer takes it for its overlays
+ * (ImageViewer.js): the path below `/db/`, relative to the Frontend.
+ * @returns {string|null} null when the edition has none
+ */
+export function getEditionOverlayStylesheetUrl() {
+    const additionalCssPath = getPreference("additional_css_path");
+    if (typeof additionalCssPath !== "string" || !additionalCssPath.includes("/db/")) return null;
+    return new URL(additionalCssPath.split("/db/")[1], getFrontendBaseUrl()).href;
+}
+
 // How long the glyph fonts may take before the badges are drawn anyway.
 const FONTS_TIMEOUT_MS = 3000;
 
