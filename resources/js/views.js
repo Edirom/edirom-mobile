@@ -1,5 +1,7 @@
 import { appConfig, appState, setAppState } from "./config.js";
-import { switchPage, beginNavigation, isCurrentNavigation, allowNextUnload } from "./pages.js";
+import { switchPage, beginNavigation, isCurrentNavigation, allowNextUnload, closeCurrentPage } from "./pages.js";
+import { isShareAvailable, shareDocumentLink } from "./connected-workspace.js";
+import { isSentDocumentShown } from "./documentTransfer.js";
 import { buildDesktopUrl } from "./uiSwitch.js";
 import { getLinkTarget } from "./api.js";
 import { getLangString } from "./languageController.js";
@@ -74,8 +76,9 @@ function resolveViewSpecificTarget(viewKey, target, views) {
  * @param {string} target - The document URI to open (e.g. `xmldb:exist:///…#id`)
  * @param {Object} [config={}] - Additional link config (passed through to view components)
  * @param {Object} [options]
- * @param {"push"|"restore"} [options.history="push"] - `"push"`: a new page that "Back" returns from.
- *   `"restore"`: "Back" has returned to this view window (see `restoreViewFrame`).
+ * @param {"push"|"replace"|"restore"} [options.history="push"] - `"push"`: a new page that "Back" returns from.
+ *   `"replace"`: takes the place of the page on screen (a document that went to another device, see
+ *   `shareCurrentDocument`). `"restore"`: "Back" has returned to this view window (see `restoreViewFrame`).
  * @param {string|null} [options.activeView=null] - The key of the view to show; the default view if null or unavailable
  * @param {{viewState: *, filterState: string|null}|null} [options.restore=null] - What was captured of the view
  *   window when it was left (see `captureViewFrame`), to bring it back as it was
@@ -185,6 +188,58 @@ export function switchToDesktop() {
     // Deliberate exit: skip the "Leave site?" dialog for this navigation only
     allowNextUnload();
     window.location.href = buildDesktopUrl({ documentLink: getCurrentDocumentLink() });
+}
+
+/**
+ * Hands the document on screen over to another device of the connected workspace session ("Send to another
+ * device" in the view header). The connected workspace picks the device and tells the user what happens. Once the
+ * other device has opened the document, it is closed here as "Back" would close it. If that device gave its own
+ * document back in exchange, that one takes its place instead.
+ * @returns {Promise<void>}
+ */
+export async function shareCurrentDocument() {
+    const link = getCurrentDocumentLink();
+    if (!link) return;
+
+    const result = await shareDocumentLink(link);
+    if (result?.status !== "sent") return;
+
+    // The user may have gone elsewhere while the other device was opening it: then there is nothing to close
+    const stillShown = isSentDocumentShown(link, { page: appState.page, currentLink: getCurrentDocumentLink() });
+    if (result.returnLink) {
+        await createViewWindow(result.returnLink, {}, { history: stillShown ? "replace" : "push" });
+    } else if (stillShown) {
+        await closeCurrentPage();
+    }
+}
+
+/**
+ * Builds a "Send to another device" button (the edirom-icon "share"). Without a connected workspace there is none.
+ * @param {Object} [options]
+ * @param {boolean} [options.withLabel=false] - Show the text next to the icon (else it is the tooltip and the
+ *   accessible name only)
+ * @returns {HTMLButtonElement|null}
+ */
+function buildShareButton({ withLabel = false } = {}) {
+    if (!isShareAvailable()) return null;
+    const label = getLangString("mobile.Views_sendToDevice", "Send to another device");
+    const button = document.createElement("button");
+    button.type = "button";
+    const icon = document.createElement("edirom-icon");
+    icon.setAttribute("name", "share");
+    icon.setAttribute("aria-hidden", "true");
+    button.appendChild(icon);
+    if (withLabel) {
+        button.appendChild(document.createTextNode(label));
+    } else {
+        button.classList.add("view-share-button");
+        button.title = label;
+        button.setAttribute("aria-label", label);
+    }
+    button.addEventListener("click", () => {
+        shareCurrentDocument().catch((error) => console.error("Could not send the document:", error));
+    });
+    return button;
 }
 
 /**
@@ -314,6 +369,10 @@ function buildUnsupportedView() {
     button.addEventListener("click", switchToDesktop);
     notice.appendChild(button);
 
+    // The other way to see the document: on another device of the connected workspace session
+    const shareButton = buildShareButton({ withLabel: true });
+    if (shareButton) notice.appendChild(shareButton);
+
     content.appendChild(notice);
     return {
         content,
@@ -390,6 +449,10 @@ function buildViewHeader(linkData, views, activeView) {
     titleEl.classList.add("view-title");
     titleEl.textContent = linkData.title || "";
     viewHeader.appendChild(titleEl);
+
+    const shareButton = buildShareButton();
+    if (shareButton) viewHeader.appendChild(shareButton);
+
     viewHeaderContainer.appendChild(viewHeader);
     return viewHeaderContainer;
 }

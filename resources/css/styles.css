@@ -208,6 +208,28 @@ body > header > div:last-child {
   text-overflow: ellipsis;
 }
 
+/* "Send to another device" (views.js, buildShareButton): right of the title */
+#view-header .view-share-button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -6px -6px -6px 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#view-header .view-share-button:active {
+  background: color-mix(in oklch, var(--primary-color) 12%, transparent);
+}
+
 #header-burger-menu {
   cursor: pointer;
   user-select: none;

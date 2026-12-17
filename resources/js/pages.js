@@ -135,7 +135,7 @@ function captureLeavingPage() {
 /**
  * Brings the navigation stack and the browser history in line with the page that was just switched to.
  * @param {string} pageName - The page that is shown now
- * @param {"push"|"reset"|"restore"} mode - See `switchPage`
+ * @param {"push"|"replace"|"reset"|"restore"} mode - See `switchPage`
  * @param {string} previousPage - The page that was shown before
  * @param {Object|null} leaving - What was captured of the page that is left (only for `push`)
  */
@@ -157,6 +157,10 @@ function commitHistory(pageName, mode, previousPage, leaving) {
         // (see the "guard" case in `handlePopstate`). Later roots take over the entry that is current.
         write = stack.depth >= 0 ? "replaceState" : "pushState";
         stack.reset(pageName);
+    } else if (mode === "replace" && stack.depth >= 0) {
+        // Takes the place of the page on screen, which is forgotten (e.g. a document that went to another device)
+        write = "replaceState";
+        stack.replaceTop(pageName);
     } else if (previousPage === pageName && pageName !== "views" && stack.depth >= 0) {
         // The same page again (e.g. "About" while "About" is shown) is no new page to go Back to.
         write = "replaceState";
@@ -176,9 +180,11 @@ function commitHistory(pageName, mode, previousPage, leaving) {
  *   display. A function is called once what is on screen has been captured (see `captureLeavingPage`), which
  *   matters for pages whose construction replaces the state of the one that is left.
  * @param {Object} [options]
- * @param {"push"|"reset"|"restore"} [options.history="push"] - `"push"`: a page that "Back" returns from, to the
- *   one that is left. `"reset"`: a new root, all earlier pages are forgotten. `"restore"`: "Back" has returned
- *   to a page below, whose frame is on top of the stack already; history and stack are left alone.
+ * @param {"push"|"replace"|"reset"|"restore"} [options.history="push"] - `"push"`: a page that "Back" returns from,
+ *   to the one that is left. `"replace"`: takes the place of the page on screen, which is forgotten ("Back" goes
+ *   where it would have gone from there). `"reset"`: a new root, all earlier pages are forgotten. `"restore"`:
+ *   "Back" has returned to a page below, whose frame is on top of the stack already; history and stack are left
+ *   alone.
  * @param {number} [options.navigation] - The token of the navigation this belongs to (`beginNavigation`); a
  *   new one is started if omitted
  * @returns {Promise<boolean>} `true` if the page was switched, `false` if a newer navigation replaced this one
@@ -347,6 +353,47 @@ function restoreFrame(frame, navigation) {
 }
 
 /**
+ * Goes back to the frame at `depth` and rebuilds its page. History and stack agree again at once, the page
+ * follows when it is rebuilt.
+ * @param {number} depth - A depth below the top frame
+ * @returns {Promise<boolean>} `true` if the page was rebuilt
+ */
+async function returnToFrame(depth) {
+    const stack = navigationStack;
+    stack.truncateTo(depth);
+    const navigation = beginNavigation();
+    let restored = false;
+    try {
+        restored = await restoreFrame(stack.top, navigation);
+    } catch (error) {
+        console.error("Could not rebuild the page that Back returns to:", error);
+    }
+    if (!restored && isCurrentNavigation(navigation)) {
+        // The page cannot be rebuilt (e.g. its document is gone): start over from the root
+        await showRoot(navigation);
+    }
+    return restored;
+}
+
+/**
+ * Closes the page on screen as "Back" would, without asking the page first (an annotation detail page, for
+ * instance, is not closed back to its list): the page below is rebuilt. Used when the document on screen went to
+ * another device of the connected workspace. Without a page below, the root of the app is shown.
+ * @returns {Promise<boolean>} `true` if a page is shown afterwards
+ */
+export async function closeCurrentPage() {
+    const stack = navigationStack;
+    if (stack.depth < 1) {
+        return showRoot(beginNavigation());
+    }
+    const depth = stack.depth - 1;
+    // The stack is cut back first, so the popstate of this step lands on the frame on screen ("same")
+    const restoring = returnToFrame(depth);
+    moveHistory(-1);
+    return restoring;
+}
+
+/**
  * Moves the browser's position in the history. Used to undo a step the browser took by itself when the Back
  * did not leave the page. The `popstate` this causes lands on the frame on screen and is ignored there.
  * @param {number} entries - Positive: forward, negative: back
@@ -399,19 +446,7 @@ async function handlePopstate(event) {
     }
 
     if (arrival.type === "back") {
-        // History and stack agree again at once, the page follows when it is rebuilt
-        stack.truncateTo(arrival.depth);
-        const navigation = beginNavigation();
-        let restored = false;
-        try {
-            restored = await restoreFrame(stack.top, navigation);
-        } catch (error) {
-            console.error("Could not rebuild the page that Back returns to:", error);
-        }
-        if (!restored && isCurrentNavigation(navigation)) {
-            // The page cannot be rebuilt (e.g. its document is gone): start over from the root
-            await showRoot(navigation);
-        }
+        await returnToFrame(arrival.depth);
         return;
     }
 

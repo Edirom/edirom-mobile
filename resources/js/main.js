@@ -8,7 +8,8 @@ import { initConnectedWorkspace, updateConnectedWorkspaceInviteUrl, applyWorkspa
 import { showContentLoading, hideContentLoading } from "./loading.js";
 import { applyLanguage, onLanguageApplied } from "./languageController.js";
 import { resetNavigatorData } from "./navigator.js";
-import { createViewWindow } from "./views.js";
+import { createViewWindow, getCurrentDocumentLink } from "./views.js";
+import { decideReceivedDocument } from "./documentTransfer.js";
 import { paramsFromLocation, readDocumentLink } from "./documentLink.js";
 import { planContextNavigation } from "./contextPlan.js";
 import { removeStaleEditionStylesheets } from "./annotationSymbols.js";
@@ -343,6 +344,26 @@ async function applySyncedState(patch) {
 }
 
 /**
+ * Opens a document that another device of the connected workspace session sent here. Mobile shows one document at
+ * a time: the received one takes the place of the document on screen, which is given back to the sender in
+ * exchange (see `decideReceivedDocument`). Without a document on screen, it opens on top of the page (e.g. the
+ * navigator), so that "Back" returns there.
+ * @param {string} link - The document with its optional `#id`
+ * @returns {Promise<{opened: boolean, reason?: string, returnLink?: string|null}>}
+ */
+async function openReceivedDocument(link) {
+    const decision = decideReceivedDocument({
+        link,
+        hasEdition: !!appState.edition?.doc,
+        currentLink: getCurrentDocumentLink()
+    });
+    if (!decision.accept) return { opened: false, reason: decision.reason };
+
+    const opened = await createViewWindow(link, {}, { history: decision.history });
+    return opened ? { opened: true, returnLink: decision.returnLink } : { opened: false, reason: "notOpened" };
+}
+
+/**
  * Entry point for the app. Sets up the header menu and layout listeners,
  * then applies the current URL parameters to initialize the edition and work.
  * @returns {Promise<void>}
@@ -359,7 +380,7 @@ async function initApp() {
     });
     setupHeaderMenu();
     registerLayoutListeners();
-    await initConnectedWorkspace(applySyncedState);
+    await initConnectedWorkspace(applySyncedState, openReceivedDocument);
 
     await applyUrlParams(paramsFromLocation(window.location.search, window.location.hash));
 }

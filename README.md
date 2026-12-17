@@ -2,6 +2,8 @@
 
 Interface of [Edirom Online](https://github.com/Edirom/Edirom-Online) for smartphones and tablets. It reads the same editions as the desktop interface, but shows one view at a time in a layout made for touch screens. Devices can join a [Connected Workspace](https://github.com/Edirom/edirom-connected-workspace), also together with the desktop interface.
 
+In a Connected Workspace session, the document on screen can be sent to another device with the share button in the view header (also offered where Mobile cannot show a view). It closes here once the other device has opened it, as "Back" would close it. Mobile shows one document at a time: a document it receives takes the place of the one on screen, and that one is sent back in exchange (see `documentTransfer.js`).
+
 For what Edirom Mobile does for users and editors, see the [Edirom Mobile documentation](https://github.com/Edirom/Edirom-Online/blob/develop/docs/edirom-mobile.md) of Edirom Online. This README describes the part that is specific to this repository.
 
 ## Deployment

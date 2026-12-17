@@ -65,9 +65,12 @@ export function isApplyingRemoteState() {
  * @param {(patch: Object) => Promise<void>} applyState - Moves the app to the
  *   state in `patch` (a subset of edition/work/connection) after the server
  *   asked for it. Passed in by main.js, which owns the navigation logic.
+ * @param {(link: string, info: {fromName: string}) => Promise<{opened: boolean, reason?: string, returnLink?: string|null}>} [openReceivedDocument]
+ *   Opens a document another device of the session sent here (see `registerDocumentHandler` of the component).
+ *   Passed in by main.js, like `applyState`.
  * @returns {Promise<void>} Resolves once the connector is ready (or skipped).
  */
-export async function initConnectedWorkspace(applyState) {
+export async function initConnectedWorkspace(applyState, openReceivedDocument = null) {
     const container = document.querySelector('#edirom-connected-workspace-container');
 
     if (!appConfig.wsUrl) {
@@ -115,6 +118,31 @@ export async function initConnectedWorkspace(applyState) {
     } else {
         console.warn('initConnectedWorkspace: the connected workspace component has no state sync support (outdated version); sessions will not sync state.');
     }
+    if (openReceivedDocument && typeof el.registerDocumentHandler === 'function') {
+        el.registerDocumentHandler({ open: openReceivedDocument });
+    }
+}
+
+/**
+ * Whether documents can be sent to other devices: the connected workspace is enabled (a ws-url is configured) and
+ * the component supports it. Being in a session is not required; the component guides the user into one.
+ * @returns {boolean}
+ */
+export function isShareAvailable() {
+    if (!connectedWorkspaceEnabled) return false;
+    return typeof getConnectorElement()?.shareDocument === 'function';
+}
+
+/**
+ * Hands a document over to another device of the session. The component picks the device (or lets the user pick
+ * it, or asks them to join a session first) and shows what happens. Only with `status: "sent"` has the other
+ * device opened it.
+ * @param {string} link - The document with its position, see `getCurrentDocumentLink` in views.js
+ * @returns {Promise<{status: "sent"|"cancelled"|"failed", returnLink?: string|null}>}
+ */
+export async function shareDocumentLink(link) {
+    if (!isShareAvailable()) return { status: 'cancelled', reason: 'unavailable' };
+    return getConnectorElement().shareDocument(link);
 }
 
 /**
