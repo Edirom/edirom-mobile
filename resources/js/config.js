@@ -10,7 +10,7 @@ export const SUPPORTED_LANGUAGES = ["de", "en"];
 const DEFAULT_LANGUAGE = "en";
 /**
  * The view types a document can have (see the backend's `linktarget.xqm`). All of them are listed for a document;
- * only the `supported` ones can be shown by Mobile, the others show a note with a switch to the desktop view.
+ * only the `supported` ones can be shown by Mobile, the others show a note with a switch to desktop mode.
  *
  * `labelKey` is the backend language key of the label, `label` the fallback for a language file without it (the
  * English text of the key), or the label itself if there is no key. The label is resolved when the views are

@@ -468,7 +468,7 @@ h2 {
   color: color-mix(in oklch, var(--eo-primary) 60%, transparent);
 }
 
-/* A view that Mobile cannot show: a note and the switch to the desktop view (views.js, buildUnsupportedView) */
+/* A view that Mobile cannot show: a note and the switch to desktop mode (views.js, buildUnsupportedView) */
 #view-content .unsupported-view-notice {
   display: flex;
   flex-direction: column;

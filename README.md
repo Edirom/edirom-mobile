@@ -8,7 +8,7 @@ For what Edirom Mobile does for users and editors, see the [Edirom Mobile docume
 
 Edirom Mobile is not a standalone application. It is a submodule of [Edirom-Online-Frontend](https://github.com/Edirom/Edirom-Online-Frontend) (`mobile/`) and is copied into the Frontend's build, so it is served at `<frontend>/mobile/`:
 
-- The Frontend redirects mobile devices to `mobile/index.html` (`resources/js/device-gateway.js`) and offers a "switch to mobile" button on the desktop UI. Mobile links back with a "Switch to desktop view" entry in its menu.
+- The Frontend redirects mobile devices to `mobile/index.html` (`resources/js/device-gateway.js`) and offers a "switch to mobile" button on the desktop UI. Mobile links back with a "Switch to desktop mode" entry in its menu.
 - Backend and WebSocket URLs are read from the Frontend's `../config.json`. The labels come from the language files of [Edirom-Online-Backend](https://github.com/Edirom/Edirom-Online-Backend) (keys `mobile.*`).
 - The Edirom web components are **not** part of this repository. `index.html` loads them from the Frontend's submodules in `../resources/js/` (`edirom-concordance-navigator`, `edirom-navigator`, `edirom-annotation-view`, `edirom-core-web-components` (`edirom-dom`), `edirom-image-viewer`, `edirom-controls`, `edirom-qr-code-scanner`, and `edirom-connected-workspace`, which is loaded on demand). They have to stay siblings in that directory, because they import each other (for example `../edirom-core-web-components/src/edirom-icon.js`).
 

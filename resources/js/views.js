@@ -157,7 +157,7 @@ export function restoreViewFrame(frame, { navigation } = {}) {
 }
 
 /**
- * A link to where the user is, for the "Switch to desktop view": the document of the view window on screen, with
+ * A link to where the user is, for the "Switch to desktop mode": the document of the view window on screen, with
  * the xml:id of what the view shows (the page, the measure, the annotation). Desktop opens the link in the viewer
  * that the id implies. A view that has no id to report (see `getCurrentInternalId` in `buildView`) leaves the id
  * the window was opened with.
@@ -179,7 +179,7 @@ export function getCurrentDocumentLink() {
 
 /**
  * Leaves Mobile for Edirom-Frontend's Desktop UI, at the document that is open (if one is). This is the "Switch to
- * desktop view" of the main menu and of the views that Mobile cannot show.
+ * desktop mode" of the main menu and of the views that Mobile cannot show.
  */
 export function switchToDesktop() {
     // Deliberate exit: skip the "Leave site?" dialog for this navigation only
@@ -245,7 +245,7 @@ function buildViewsContainer(linkData, activeView, views, target, config = {}, r
 /**
  * Assembles the views page for a document for which the backend reports no view at all: the
  * same container and header as a view window, without the view selector, and a message instead of a view. The
- * window takes part in "Back" and in "Switch to desktop view" like any other: it is captured by its target
+ * window takes part in "Back" and in "Switch to desktop mode" like any other: it is captured by its target
  * alone.
  * @param {Object} linkData - Link target data (used for the title)
  * @param {string} target - The document URI of the window
@@ -289,7 +289,7 @@ function buildEmptyViewsContainer(linkData, target) {
 
 /**
  * Builds what is shown for a view that Mobile cannot show (e.g. the XML or the Verovio view): a note, and below it
- * the same "Switch to desktop view" as in the main menu. It has no data and no control bar, but otherwise the form
+ * the same "Switch to desktop mode" as in the main menu. It has no data and no control bar, but otherwise the form
  * of the other views (see `buildView`), so that switching views and "Back" treat it like them.
  * @returns {{ content: HTMLElement, controlBar: HTMLElement, controlBarWidget: HTMLElement, update: function, setData: function }}
  */
@@ -301,7 +301,7 @@ function buildUnsupportedView() {
     notice.classList.add("unsupported-view-notice");
 
     const message = document.createElement("p");
-    message.textContent = getLangString("mobile.Views_viewNotAvailable", "This view is not available in the mobile view yet");
+    message.textContent = getLangString("mobile.Views_viewNotAvailable", "This view is not available in mobile mode yet");
     notice.appendChild(message);
 
     const button = document.createElement("button");
@@ -310,7 +310,7 @@ function buildUnsupportedView() {
     icon.setAttribute("name", "devices");
     icon.setAttribute("aria-hidden", "true");
     button.appendChild(icon);
-    button.appendChild(document.createTextNode(getLangString("mobile.Header_switchToDesktop", "Switch to desktop view")));
+    button.appendChild(document.createTextNode(getLangString("mobile.Header_switchToDesktop", "Switch to desktop mode")));
     button.addEventListener("click", switchToDesktop);
     notice.appendChild(button);
 
@@ -340,7 +340,7 @@ function buildUnsupportedView() {
  * - `leaveOnBack({ returnsToView })` returns true if a Back has to leave the view straight away, so that the
  *   web components of the view are not sent the `back-request` first. Most views leave this to their components.
  *
- * A view can also say where it is, for the "Switch to desktop view" (optional; a view without it keeps the id of
+ * A view can also say where it is, for the "Switch to desktop mode" (optional; a view without it keeps the id of
  * the target it was opened with):
  * - `getCurrentInternalId()` returns the xml:id of what the view shows right now (the counterpart of an id in the
  *   target, which the view shows when it is opened), or null if it shows nothing that has an id.

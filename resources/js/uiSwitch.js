@@ -3,7 +3,7 @@ import { getLanguage } from "./languageController.js";
 import { getWorkspaceSessionId } from "./connected-workspace.js";
 
 /**
- * Builds the URL of Edirom-Frontend's Desktop UI for "Switch to desktop view", which carries over where the user
+ * Builds the URL of Edirom-Frontend's Desktop UI for "Switch to desktop mode", which carries over where the user
  * is: the edition, the work and the concordance connection (if one is shown), the language that is shown, and the
  * connected-workspace session (if the device is in one), and the document that is open (if one is). Desktop reads
  * the same parameter names.

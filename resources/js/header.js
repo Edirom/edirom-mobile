@@ -7,7 +7,7 @@ import { switchToDesktop } from "./views.js";
 
 /**
  * Builds the header navigation menu as a `<ul>` element containing links for
- * edition selection, the about page, and switching to the desktop view.
+ * edition selection, the about page, and switching to desktop mode.
  * @returns {HTMLUListElement} The populated menu list element
  */
 function buildHeaderMenu() {
@@ -62,7 +62,7 @@ function buildHeaderMenu() {
     const switchToDesktopIcon = document.createElement("edirom-icon");
     switchToDesktopIcon.setAttribute("name", "devices");
     switchToDesktopLink.appendChild(switchToDesktopIcon);
-    switchToDesktopLink.appendChild(document.createTextNode(getLangString("mobile.Header_switchToDesktop", "Switch to desktop view")));
+    switchToDesktopLink.appendChild(document.createTextNode(getLangString("mobile.Header_switchToDesktop", "Switch to desktop mode")));
     switchToDesktopLink.setAttribute("role", "button");
     switchToDesktopLink.setAttribute("tabindex", "0");
     switchToDesktopLink.addEventListener("click", switchToDesktop);
