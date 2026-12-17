@@ -9,13 +9,25 @@ export const SUPPORTED_LANGUAGES = ["de", "en"];
  */
 const DEFAULT_LANGUAGE = "en";
 /**
+ * The view types a document can have (see the backend's `linktarget.xqm`). All of them are listed for a document;
+ * only the `supported` ones can be shown by Mobile, the others show a note with a switch to the desktop view.
+ *
  * `labelKey` is the backend language key of the label, `label` the fallback for a language file without it (the
- * English text of the key). The label is resolved when the views are listed, so that it follows the language.
+ * English text of the key), or the label itself if there is no key. The label is resolved when the views are
+ * listed, so that it follows the language.
  */
-const DEFAULT_AVAILABLE_VIEWS = [
-    { "view": "annotationView", "labelKey": "controller.window.Window_annotationView", "label": "Annotations", "icon": "list" },
-    { "view": "sourceView", "labelKey": "controller.window.Window_sourceView", "label": "Facsimile", "icon": "image" },
-    { "view": "textView", "labelKey": "controller.window.Window_textView", "label": "Text", "icon": "text_fields" }
+const VIEW_TYPES = [
+    { view: "annotationView", supported: true, labelKey: "controller.window.Window_annotationView", label: "Annotations", icon: "list" },
+    { view: "sourceView", supported: true, labelKey: "controller.window.Window_sourceView", label: "Facsimile", icon: "image" },
+    { view: "textView", supported: true, labelKey: "controller.window.Window_textView", label: "Text", icon: "text_fields" },
+    { view: "facsimileView", supported: false, labelKey: "controller.window.Window_sourceView", label: "Facsimile", icon: "image" },
+    { view: "textFacsimileSplitView", supported: false, labelKey: "controller.window.Window_textFacsimileSplitView", label: "Text-Facsimile", icon: "vertical_split" },
+    { view: "verovioView", supported: false, labelKey: "controller.window.Window_verovioView", label: "Rendering", icon: "music_note" },
+    { view: "audioView", supported: false, labelKey: "controller.window.Window_audioView", label: "Audio", icon: "headphones" },
+    { view: "x3dView", supported: false, label: "3D Viewer", icon: "3d" },
+    { view: "xmlView", supported: false, labelKey: "controller.window.Window_xmlView", label: "XML-View", icon: "code" },
+    { view: "iFrameView", supported: false, labelKey: "controller.window.Window_iFrameView", label: "HTML-View", icon: "web" },
+    { view: "headerView", supported: false, labelKey: "controller.window.Window_headerView", label: "Metadata", icon: "description" }
 ];
 const DEFAULT_VIEW_HEADER_ID = "view-header";
 
@@ -23,7 +35,7 @@ export const appConfig = {
     backendUrl: "",
     wsUrl: "",
     viewHeaderId: DEFAULT_VIEW_HEADER_ID,
-    availableViews: [...DEFAULT_AVAILABLE_VIEWS]
+    viewTypes: [...VIEW_TYPES]
 };
 
 /**

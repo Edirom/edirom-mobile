@@ -1,10 +1,9 @@
-import { switchPage, buildEditionSelectionPage, allowNextUnload, showHome } from "./pages.js";
+import { switchPage, buildEditionSelectionPage, showHome } from "./pages.js";
 import { buildAboutPage } from "./about.js";
 import { appState } from "./config.js";
 import { getLangString } from "./languageController.js";
 import { initWork } from "./main.js";
-import { buildDesktopUrl } from "./uiSwitch.js";
-import { getCurrentDocumentLink } from "./views.js";
+import { switchToDesktop } from "./views.js";
 
 /**
  * Builds the header navigation menu as a `<ul>` element containing links for
@@ -66,11 +65,7 @@ function buildHeaderMenu() {
     switchToDesktopLink.appendChild(document.createTextNode(getLangString("mobile.Header_switchToDesktop", "Switch to desktop view")));
     switchToDesktopLink.setAttribute("role", "button");
     switchToDesktopLink.setAttribute("tabindex", "0");
-    switchToDesktopLink.addEventListener("click", (event) => {
-        // Deliberate exit: skip the "Leave site?" dialog for this navigation only
-        allowNextUnload();
-        window.location.href = buildDesktopUrl({ documentLink: getCurrentDocumentLink() });
-    });
+    switchToDesktopLink.addEventListener("click", switchToDesktop);
     switchToDesktopLi.appendChild(switchToDesktopLink);
     listEl.appendChild(switchToDesktopLi);
 

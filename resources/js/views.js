@@ -1,12 +1,13 @@
 import { appConfig, appState, setAppState } from "./config.js";
-import { switchPage, beginNavigation, isCurrentNavigation } from "./pages.js";
+import { switchPage, beginNavigation, isCurrentNavigation, allowNextUnload } from "./pages.js";
+import { buildDesktopUrl } from "./uiSwitch.js";
 import { getLinkTarget } from "./api.js";
 import { getLangString } from "./languageController.js";
 import { buildAnnotationView } from "./annotationView.js";
 import { buildImageView, disposeImageViewers } from "./imageView.js";
 import { buildTextView } from "./textView.js";
 import { splitTargetIntoDocAndIds } from "./utils.js";
-import { chooseInitialView } from "./viewSelection.js";
+import { chooseInitialView, withViewKeys } from "./viewSelection.js";
 import { showContentLoading, hideContentLoading, resetContentLoadingState } from "./loading.js";
 
 /** @type {function|null} Update function for the currently active view (functions are kept out of appState, which must stay plain data) */
@@ -30,14 +31,14 @@ let currentViewFilterButton = null;
 /** @type {HTMLElement|null} The control bar widget (edirom-control-bar) for the currently active view */
 let currentViewControlBarWidget = null;
 
-/** @type {Object[]} The available views for the currently open document (from getLinkTarget) */
-let currentViewAvailableViews = [];
+/** @type {Object[]} The views of the currently open document, see `describeViews` */
+let currentViewDocumentViews = [];
 
 /** @type {string|null} The target (document URI, optional `#id` fragments) of the view window on screen, as it was opened or last updated */
 let currentViewTarget = null;
 
-/** @type {string|null} The type of the view on screen (e.g. `"sourceView"`) */
-let currentViewType = null;
+/** @type {string|null} The key of the view on screen (e.g. `"sourceView"`, see `withViewKeys`) */
+let currentViewKey = null;
 
 /** @type {function|null} Reads the state of the view on screen, see `captureViewFrame` */
 let currentViewCaptureState = null;
@@ -49,19 +50,19 @@ let currentViewGetCurrentInternalId = null;
 let currentViewLeaveOnBack = null;
 
 /**
- * Resolves the view-specific URI for a given view type from the available views list.
+ * Resolves the view-specific URI for a given view from the views of the document.
  * Each view in getLinkTarget may carry its own `uri` (e.g. a text document URI that
  * differs from the main source document URI). If no match is found, the doc part of
  * the original target is used as a fallback. Fragment IDs from the original target
  * are always preserved.
- * @param {string} viewType - The view type (e.g. `"textView"`)
+ * @param {string} viewKey - The key of the view (e.g. `"textView"`)
  * @param {string} target - The original target URI (with optional `#id` fragments)
- * @param {Object[]} availableViews - The available views from getLinkTarget
+ * @param {Object[]} views - The views of the document, see `describeViews`
  * @returns {string} The view-specific target URI
  */
-function resolveViewSpecificTarget(viewType, target, availableViews) {
+function resolveViewSpecificTarget(viewKey, target, views) {
     const { doc, ids } = splitTargetIntoDocAndIds(target);
-    const viewEntry = availableViews.find(v => v.type === viewType);
+    const viewEntry = views.find(v => v.key === viewKey);
     const viewUri = viewEntry?.uri ?? doc;
     return ids.length > 0 ? `${viewUri}#${ids.join('#')}` : viewUri;
 }
@@ -75,7 +76,7 @@ function resolveViewSpecificTarget(viewType, target, availableViews) {
  * @param {Object} [options]
  * @param {"push"|"restore"} [options.history="push"] - `"push"`: a new page that "Back" returns from.
  *   `"restore"`: "Back" has returned to this view window (see `restoreViewFrame`).
- * @param {string|null} [options.activeView=null] - The view type to show; the default view if null or unavailable
+ * @param {string|null} [options.activeView=null] - The key of the view to show; the default view if null or unavailable
  * @param {{viewState: *, filterState: string|null}|null} [options.restore=null] - What was captured of the view
  *   window when it was left (see `captureViewFrame`), to bring it back as it was
  * @param {number} [options.navigation] - The token of the navigation this belongs to (`beginNavigation`)
@@ -96,18 +97,19 @@ export async function createViewWindow(target, config = {}, {
     // No data, or the user went somewhere else while it was loading (e.g. pressed Back)
     if (!linkData || !isCurrentNavigation(navigation)) return false;
 
-    let availableViews = reduceToAvailableViews(linkData.views ?? []);
-    // The requested view, else the one the id of the target implies (like Desktop), else the default view.
-    // Null if Mobile can show none of the document's views: the window is still built, with a message.
+    const views = describeViews(linkData.views ?? []);
+    // The requested view, else the one the id of the target implies (like Desktop), else the default view; a view
+    // Mobile cannot show only if there is no other. Null if the document has no views at all: the window is still
+    // built, with a message.
     const activeView = chooseInitialView({
         requested: requestedView,
         internalIdType: linkData.internalIdType,
-        availableViews
+        views
     });
     // The view window is built once what is on screen has been captured (switchPage calls the function)
     return await switchPage("views", () => activeView === null
         ? buildEmptyViewsContainer(linkData, target)
-        : buildViewsContainer(linkData, activeView, availableViews, target, config, restore), {
+        : buildViewsContainer(linkData, activeView, views, target, config, restore), {
         history: historyMode,
         navigation
     });
@@ -133,7 +135,7 @@ export function captureViewFrame() {
     } catch (error) {
         console.warn("Could not capture the state of the view:", error);
     }
-    return { target: currentViewTarget, viewType: currentViewType, viewState, filterState: currentViewFilterState };
+    return { target: currentViewTarget, viewType: currentViewKey, viewState, filterState: currentViewFilterState };
 }
 
 /**
@@ -176,6 +178,16 @@ export function getCurrentDocumentLink() {
 }
 
 /**
+ * Leaves Mobile for Edirom-Frontend's Desktop UI, at the document that is open (if one is). This is the "Switch to
+ * desktop view" of the main menu and of the views that Mobile cannot show.
+ */
+export function switchToDesktop() {
+    // Deliberate exit: skip the "Leave site?" dialog for this navigation only
+    allowNextUnload();
+    window.location.href = buildDesktopUrl({ documentLink: getCurrentDocumentLink() });
+}
+
+/**
  * Asks the view on screen whether a Back has to leave it right now, without the view's web components getting a
  * `back-request` first. A view says so through its `leaveOnBack` function (see `buildAnnotationView`); most
  * views have none, so their components handle the Back as before.
@@ -194,26 +206,27 @@ export function viewLeavesOnBack(context) {
 }
 
 /**
- * Assembles the views page container with a view header (tab bar + title),
+ * Assembles the views page container with a view header (view selector + title),
  * an empty view content slot, and an empty control bar slot. Immediately calls
  * `switchView` to populate both slots with the initial active view.
  * @param {Object} linkData - Link target data (used for title and view list)
- * @param {string} activeView - The type of the view to display initially
- * @param {Object[]} availableViews - The filtered list of views to show as tabs
+ * @param {string} activeView - The key of the view to display initially
+ * @param {Object[]} views - The views of the document (at least one), see `describeViews`
  * @param {string} target - The document URI for the displayed content
  * @param {Object} [config={}] - Additional link config passed to view components
  * @param {{viewState: *, filterState: string|null}|null} [restore=null] - What was captured of this window when it
  *   was left, to bring the initial view back as it was (see `captureViewFrame`)
  * @returns {HTMLElement} The views container element
  */
-function buildViewsContainer(linkData, activeView, availableViews, target, config = {}, restore = null) {
+function buildViewsContainer(linkData, activeView, views, target, config = {}, restore = null) {
     let viewsContainer = document.createElement("div");
     viewsContainer.id = "views-container";
 
-    viewsContainer.appendChild(buildViewHeader(linkData, availableViews, activeView));
+    viewsContainer.appendChild(buildViewHeader(linkData, views, activeView));
 
     viewsContainer.addEventListener("switch-view-request", (event) => {
-        switchView(viewsContainer, event.detail.newView, target, config, availableViews);
+        // The target of the window may have changed since it was built (see `updateCurrentView`)
+        switchView(viewsContainer, event.detail.newView, currentViewTarget ?? target, config, views);
     });
 
     const viewContent = document.createElement("div");
@@ -224,16 +237,16 @@ function buildViewsContainer(linkData, activeView, availableViews, target, confi
     controlBarWrapper.id = "view-control-bar-wrapper";
     viewsContainer.appendChild(controlBarWrapper);
 
-    switchView(viewsContainer, activeView, target, config, availableViews, restore);
+    switchView(viewsContainer, activeView, target, config, views, restore);
 
     return viewsContainer;
 }
 
 /**
- * Assembles the views page for a document that has no view Mobile can show (e.g. only a Verovio or a 3D view): the
+ * Assembles the views page for a document for which the backend reports no view at all: the
  * same container and header as a view window, without the view selector, and a message instead of a view. The
  * window takes part in "Back" and in "Switch to desktop view" like any other: it is captured by its target
- * alone, and Desktop can open the document in a viewer that Mobile lacks.
+ * alone.
  * @param {Object} linkData - Link target data (used for the title)
  * @param {string} target - The document URI of the window
  * @returns {HTMLElement} The views container element
@@ -256,7 +269,7 @@ function buildEmptyViewsContainer(linkData, target) {
     viewsContainer.appendChild(controlBarWrapper);
 
     // The state of the view before must not stay: it would be captured as this window's, and its data written in
-    currentViewAvailableViews = [];
+    currentViewDocumentViews = [];
     currentViewUpdate = async () => ({ mainData: null, subsetData: null });
     currentViewSetData = () => { };
     currentViewMainData = null;
@@ -265,13 +278,51 @@ function buildEmptyViewsContainer(linkData, target) {
     currentViewFilterButton = null;
     currentViewControlBarWidget = null;
     currentViewTarget = target;
-    currentViewType = null;
+    currentViewKey = null;
     currentViewCaptureState = null;
     currentViewGetCurrentInternalId = null;
     currentViewLeaveOnBack = null;
     setAppState({ viewWindow: { view: null, target, viewSpecificTarget: target } });
 
     return viewsContainer;
+}
+
+/**
+ * Builds what is shown for a view that Mobile cannot show (e.g. the XML or the Verovio view): a note, and below it
+ * the same "Switch to desktop view" as in the main menu. It has no data and no control bar, but otherwise the form
+ * of the other views (see `buildView`), so that switching views and "Back" treat it like them.
+ * @returns {{ content: HTMLElement, controlBar: HTMLElement, controlBarWidget: HTMLElement, update: function, setData: function }}
+ */
+function buildUnsupportedView() {
+    const content = document.createElement("div");
+    content.id = "view-content";
+
+    const notice = document.createElement("div");
+    notice.classList.add("unsupported-view-notice");
+
+    const message = document.createElement("p");
+    message.textContent = getLangString("mobile.Views_viewNotAvailable", "This view is not available in the mobile view yet");
+    notice.appendChild(message);
+
+    const button = document.createElement("button");
+    button.type = "button";
+    const icon = document.createElement("edirom-icon");
+    icon.setAttribute("name", "devices");
+    icon.setAttribute("aria-hidden", "true");
+    button.appendChild(icon);
+    button.appendChild(document.createTextNode(getLangString("mobile.Header_switchToDesktop", "Switch to desktop view")));
+    button.addEventListener("click", switchToDesktop);
+    notice.appendChild(button);
+
+    content.appendChild(notice);
+    return {
+        content,
+        // Without the id of a control bar, so that no height is reserved for one (see layout.js)
+        controlBar: document.createElement("div"),
+        controlBarWidget: document.createElement("div"),
+        update: async () => ({ mainData: null, subsetData: null }),
+        setData: () => { }
+    };
 }
 
 /**
@@ -321,11 +372,11 @@ function buildView(viewType, target, config = {}) {
 /**
  * Builds the view header element containing the view type (a dropdown if there are several) and a title.
  * @param {Object} linkData - Link target data, used for the title
- * @param {Object[]} availableViews - The views to show as options in the selector
- * @param {string} activeView - The currently active view type
+ * @param {Object[]} views - The views to show as options in the selector
+ * @param {string|null} activeView - The key of the currently active view
  * @returns {HTMLElement} The view header container element
  */
-function buildViewHeader(linkData, availableViews, activeView) {
+function buildViewHeader(linkData, views, activeView) {
     const viewHeaderContainer = document.createElement("div");
     viewHeaderContainer.id = "view-header-container";
 
@@ -333,7 +384,7 @@ function buildViewHeader(linkData, availableViews, activeView) {
     viewHeader.id = appConfig.viewHeaderId;
 
     // Without a view there is nothing to select: only the title is shown
-    if (availableViews.length > 0) viewHeader.appendChild(buildViewSelector(availableViews, activeView, viewHeaderContainer));
+    if (views.length > 0) viewHeader.appendChild(buildViewSelector(views, activeView, viewHeaderContainer));
 
     const titleEl = document.createElement("div");
     titleEl.classList.add("view-title");
@@ -346,25 +397,25 @@ function buildViewHeader(linkData, availableViews, activeView) {
 /**
  * Builds the view selector: the icon and name of the view on screen. With several views the name is a dropdown,
  * and choosing another view dispatches a `switch-view-request` from the header; a single view is plain text.
- * @param {Object[]} availableViews - The views to show as options (at least one)
- * @param {string} activeView - The currently active view type
+ * @param {Object[]} views - The views to show as options (at least one), see `describeViews`
+ * @param {string} activeView - The key of the currently active view
  * @param {HTMLElement} viewHeaderContainer - The header that dispatches the request
  * @returns {HTMLElement} The selector container element
  */
-function buildViewSelector(availableViews, activeView, viewHeaderContainer) {
+function buildViewSelector(views, activeView, viewHeaderContainer) {
     const selectContainer = document.createElement("div");
     selectContainer.classList.add("view-select-container");
 
     const viewIcon = document.createElement("edirom-icon");
-    const activeViewConfig = availableViews.find(v => v.type === activeView);
+    const activeViewConfig = views.find(v => v.key === activeView);
     viewIcon.setAttribute("name", activeViewConfig?.icon || "visibility");
     viewIcon.setAttribute("size", "1.3em");
     selectContainer.appendChild(viewIcon);
 
-    if (availableViews.length === 1) {
+    if (views.length === 1) {
         const viewLabel = document.createElement("span");
         viewLabel.classList.add("view-label");
-        viewLabel.textContent = availableViews[0].label || availableViews[0].type;
+        viewLabel.textContent = views[0].label;
         selectContainer.appendChild(viewLabel);
         return selectContainer;
     }
@@ -372,11 +423,11 @@ function buildViewSelector(availableViews, activeView, viewHeaderContainer) {
     const viewSelect = document.createElement("select");
     viewSelect.setAttribute("aria-label", getLangString("view.window.TopBar_View", "View"));
 
-    availableViews.forEach(view => {
+    views.forEach(view => {
         const option = document.createElement("option");
-        option.value = view.type;
-        option.textContent = view.label || view.type;
-        option.selected = (view.type === activeView);
+        option.value = view.key;
+        option.textContent = view.label;
+        option.selected = (view.key === activeView);
         viewSelect.appendChild(option);
     });
 
@@ -384,7 +435,7 @@ function buildViewSelector(availableViews, activeView, viewHeaderContainer) {
         const selectedView = event.target.value;
         if (selectedView !== activeView) {
             activeView = selectedView;
-            const selectedViewConfig = availableViews.find(v => v.type === selectedView);
+            const selectedViewConfig = views.find(v => v.key === selectedView);
             viewIcon.setAttribute("name", selectedViewConfig?.icon || "visibility");
             viewHeaderContainer.dispatchEvent(new CustomEvent("switch-view-request", {
                 detail: { newView: selectedView },
@@ -447,18 +498,21 @@ function applyCurrentViewFilterState(newFilterState) {
  * newly built elements for `newView`, stores the update function, and
  * triggers an initial data load.
  * @param {HTMLElement} viewsContainer - The views page container element
- * @param {string} newView - The view type to switch to (e.g. `"annotationView"`)
+ * @param {string} newView - The key of the view to switch to (e.g. `"annotationView"`)
  * @param {string} target - The document URI for the new view
  * @param {Object} [config={}] - Additional link config passed to view components
- * @param {Object[]} [availableViews=[]] - The available views from getLinkTarget, used to resolve view-specific URIs
+ * @param {Object[]} views - The views of the document, see `describeViews`
  * @param {{viewState: *, filterState: string|null}|null} [restore=null] - What was captured when the window was
  *   left: the view gets its `viewState` (see `restoreState` of the view builders) and the filter state is
  *   applied with the first data
  */
-async function switchView(viewsContainer, newView, target, config = {}, availableViews = [], restore = null) {
-    currentViewAvailableViews = availableViews;
-    const viewSpecificTarget = resolveViewSpecificTarget(newView, target, availableViews);
-    const view = buildView(newView, viewSpecificTarget, config);
+async function switchView(viewsContainer, newView, target, config, views, restore = null) {
+    currentViewDocumentViews = views;
+    const viewSpecificTarget = resolveViewSpecificTarget(newView, target, views);
+    const viewEntry = views.find(v => v.key === newView);
+    const view = viewEntry.supported
+        ? buildView(viewEntry.type, viewSpecificTarget, config)
+        : buildUnsupportedView();
 
     const filterButton = document.createElement("edirom-button-widget");
     filterButton.id = "view-filter-button";
@@ -490,7 +544,7 @@ async function switchView(viewsContainer, newView, target, config = {}, availabl
     currentViewSubsetData = null;
     currentViewFilterState = null;
     currentViewTarget = target;
-    currentViewType = newView;
+    currentViewKey = newView;
     currentViewCaptureState = view.captureState ?? null;
     currentViewGetCurrentInternalId = view.getCurrentInternalId ?? null;
     currentViewLeaveOnBack = view.leaveOnBack ?? null;
@@ -531,7 +585,7 @@ async function switchView(viewsContainer, newView, target, config = {}, availabl
  */
 export async function updateCurrentView(target, viewContentDiv, config = {}) {
     if (currentViewUpdate) {
-        const viewSpecificTarget = resolveViewSpecificTarget(appState.viewWindow.view, target, currentViewAvailableViews);
+        const viewSpecificTarget = resolveViewSpecificTarget(appState.viewWindow.view, target, currentViewDocumentViews);
         resetContentLoadingState();
         const loadingToken = showContentLoading();
         let mainData, subsetData;
@@ -564,22 +618,20 @@ export function removeCurrentViewSubset() {
 
 
 /**
- * Filters a list of view objects to only those whose type is listed in
- * `appConfig.availableViews`.
- * @param {Object[]} views - All view objects from the link target data
- * @returns {Object[]} The subset of views that are available in this app
+ * Describes the views of a document for the view window: every view the backend reports, with a unique `key`, its
+ * icon, its label in the current language (a label of the backend comes first) and whether Mobile can show it.
+ * A type that is not in `appConfig.viewTypes` is listed as one that Mobile cannot show.
+ * @param {Object[]} views - The view objects from the link target data
+ * @returns {Object[]} The views with `key`, `label`, `icon` and `supported`
  */
-function reduceToAvailableViews(views) {
-    var availableViews = [];
-    views.forEach(view => {
-        const configView = appConfig.availableViews.find(av => av.view === view.type);
-        if (configView) {
-            availableViews.push({
-                ...view,
-                label: view.label || getLangString(configView.labelKey, configView.label),
-                icon: configView.icon
-            });
-        }
+function describeViews(views) {
+    return withViewKeys(views).map(view => {
+        const viewType = appConfig.viewTypes.find(entry => entry.view === view.type);
+        return {
+            ...view,
+            label: view.label || (viewType ? getLangString(viewType.labelKey, viewType.label) : view.type),
+            icon: viewType?.icon ?? "visibility",
+            supported: viewType?.supported ?? false
+        };
     });
-    return availableViews;
 }

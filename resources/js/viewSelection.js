@@ -35,29 +35,64 @@ export function viewForIdType(internalIdType) {
 }
 
 /**
- * Chooses the view a view window opens with. In this order:
- * 1. the view that was asked for explicitly (e.g. when "Back" returns to a view window), if the document has it
- * 2. the view that the type of the link's id implies, if the document has it
- * 3. the last view marked as default (as before), if the document has it
- * 4. the first view of the document
- *
- * Only views the document offers *and* Mobile can show are considered. A default view that Mobile cannot show
- * (e.g. the Verovio view) must not win over one it can.
- * @param {Object} options
- * @param {string|null} [options.requested=null] - A view type that is asked for explicitly
- * @param {string|null} [options.internalIdType=null] - The `internalIdType` of the link target
- * @param {{type: string, defaultView?: boolean}[]} options.availableViews - The views to choose from
- * @returns {string|null} The view type, or null if there is no view to choose from
+ * Gives each view of a document a `key` that is unique in the document. The type is not: a source with a
+ * description has two XML views (the source and its description). The first view of a type has the type as its key.
+ * @param {{type: string}[]} views - The views of the document
+ * @returns {{type: string, key: string}[]} Copies of the views, with their `key`
  */
-export function chooseInitialView({ requested = null, internalIdType = null, availableViews }) {
-    if (!Array.isArray(availableViews) || availableViews.length === 0) return null;
-    const has = (type) => availableViews.some(view => view.type === type);
+export function withViewKeys(views) {
+    const counts = new Map();
+    return views.map(view => {
+        const count = (counts.get(view.type) ?? 0) + 1;
+        counts.set(view.type, count);
+        return { ...view, key: count === 1 ? view.type : `${view.type}:${count}` };
+    });
+}
 
-    if (requested && has(requested)) return requested;
+/**
+ * Chooses the view a view window opens with. In this order:
+ * 1. the view that was asked for explicitly (e.g. when "Back" returns to a view window), if the document has it,
+ *    whether Mobile can show it or not
+ * 2. the view that the type of the link's id implies, if the document has it and Mobile can show it
+ * 3. the first view Mobile can show that is marked as default (the backend can mark several; Desktop also takes
+ *    the first one)
+ * 4. the first view Mobile can show
+ * 5. if Mobile can show none of the views: the first default view, else the first view
+ *
+ * A default view that Mobile cannot show (e.g. the Verovio view) must not win over a view it can.
+ * @param {Object} options
+ * @param {string|null} [options.requested=null] - The key of a view that is asked for explicitly
+ * @param {string|null} [options.internalIdType=null] - The `internalIdType` of the link target
+ * @param {{type: string, key: string, supported: boolean, defaultView?: boolean}[]} options.views - The views of the document
+ * @returns {string|null} The key of the view, or null if the document has no views
+ */
+export function chooseInitialView({ requested = null, internalIdType = null, views }) {
+    if (!Array.isArray(views) || views.length === 0) return null;
 
+    if (requested && views.some(view => view.key === requested)) return requested;
+
+    const supported = views.filter(view => view.supported);
     const implied = viewForIdType(internalIdType);
-    if (implied && has(implied)) return implied;
+    const impliedView = supported.find(view => view.type === implied);
+    if (impliedView) return impliedView.key;
 
-    const defaults = availableViews.filter(view => view.defaultView === true);
-    return (defaults.length > 0 ? defaults[defaults.length - 1] : availableViews[0]).type;
+    const candidates = supported.length > 0 ? supported : views;
+    return (candidates.find(view => view.defaultView === true) ?? candidates[0]).key;
+}
+
+/**
+ * The icons of the views of a link target, for the navigator: the icon of the view that the link opens with
+ * (`chooseInitialView`) first, then the others in the order of the document. Views that share an icon share the entry.
+ * @param {Object} options
+ * @param {{type: string, defaultView?: boolean}[]|null} options.views - The views of the document
+ * @param {string|null} [options.internalIdType=null] - The `internalIdType` of the link target
+ * @param {{view: string, icon: string, supported: boolean}[]} options.viewTypes - The known view types (`appConfig.viewTypes`)
+ * @returns {string[]} The icon names, empty if the document has no views
+ */
+export function viewIconsFor({ views, internalIdType = null, viewTypes }) {
+    const typeOf = (view) => viewTypes.find(entry => entry.view === view.type);
+    const described = withViewKeys(views ?? []).map(view => ({ ...view, supported: typeOf(view)?.supported ?? false }));
+    const initialKey = chooseInitialView({ internalIdType, views: described });
+    const initial = described.filter(view => view.key === initialKey);
+    return [...new Set([...initial, ...described].map(view => typeOf(view)?.icon ?? "visibility"))];
 }

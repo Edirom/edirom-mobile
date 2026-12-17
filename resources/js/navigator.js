@@ -1,10 +1,11 @@
 import { loadLinks, getUriType } from "./linkController.js";
 import { parseTargets, buildTargetsStringWithConfig } from "./targets.js";
-import { buildConcordanceNavigatorData, splitUri } from "./concordanceNavigatorData.js";
+import { buildConcordanceNavigatorData } from "./concordanceNavigatorData.js";
 import { getNavigatorConfig, getLinkTargets } from "./api.js";
 import { appConfig, appState, setAppState, createNavigatorData } from "./config.js";
 import { showContentLoading, hideContentLoading } from "./loading.js";
 import { getLangString } from "./languageController.js";
+import { viewIconsFor } from "./viewSelection.js";
 
 /**
  * The navigator has two tabs, like the Navigator of Edirom-Frontend: the edition's navigator config ("main",
@@ -15,6 +16,24 @@ import { getLangString } from "./languageController.js";
  */
 const MAIN_TAB = "main";
 const CONCORDANCE_TAB = "concordance";
+
+/**
+ * Styles for the shadow root of `<edirom-navigator>`: the icon of the view that an item opens with stands out from
+ * the icons of its other views. The component has no option for this, so the icon is marked from outside, see
+ * `highlightInitialViewIcons`.
+ */
+const INITIAL_VIEW_ICON_STYLES = `
+    .icons-div {
+        align-items: center;
+    }
+
+    .icons-div edirom-icon[data-initial-view] {
+        padding: 2px;
+        border-radius: 5px;
+        background-color: color-mix(in srgb, var(--primary-color) 25%, transparent);
+        --edirom-icon-color: var(--tertiary-color);
+    }
+`;
 
 /** Identifies the latest request for concordance data, so that the results of superseded ones are dropped. */
 let concordanceRequestId = 0;
@@ -71,6 +90,33 @@ function renderNavigator(navigatorElement = document.querySelector("#content-con
     const tabs = getNavigatorTabs();
     navigatorElement.setAttribute("navigator-data", JSON.stringify(tabs));
     navigatorElement.setAttribute("active-tab", tabs.some(tab => tab.id === activeTab) ? activeTab : MAIN_TAB);
+}
+
+/**
+ * Keeps the icon of the view that an item opens with marked in an `<edirom-navigator>`, whenever it renders. That
+ * is the first icon of the items with `highlightFirstIcon` (see `enrichNavigatorData`).
+ * @param {HTMLElement} navigatorElement
+ */
+function highlightInitialViewIcons(navigatorElement) {
+    const root = navigatorElement.shadowRoot;
+    if (!root) return;
+
+    const styles = new CSSStyleSheet();
+    styles.replaceSync(INITIAL_VIEW_ICON_STYLES);
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, styles];
+
+    const mark = () => {
+        const { config, concordance, subNavigators } = appState.navigatorData;
+        const ids = new Set([config, concordance, ...subNavigators]
+            .flatMap(data => collectNavigatorItems(data?.navigatorDefinition ?? []))
+            .filter(item => item.highlightFirstIcon)
+            .map(item => String(item.id)));
+        root.querySelectorAll(".icons-div").forEach(iconsDiv => {
+            if (ids.has(iconsDiv.parentElement.id)) iconsDiv.firstElementChild?.setAttribute("data-initial-view", "");
+        });
+    };
+    // Only children are observed, so setting the attribute does not call this again
+    new MutationObserver(mark).observe(root, { childList: true, subtree: true });
 }
 
 /**
@@ -213,6 +259,7 @@ export async function buildNavigator() {
     navigatorElement.classList.add("web-component");
     navigatorElement.setAttribute("layout-mode", "mobile");
     navigatorElement.setAttribute("no-content-message", getLangString("controller.navigator.Navigator_NoContent", "No entries available."));
+    highlightInitialViewIcons(navigatorElement);
     renderNavigator(navigatorElement);
 
     if (!appState.navigatorData.config) {
@@ -264,14 +311,16 @@ export function closeSubNavigators() {
  * For every item of type `"navigatorItem"` that has a non-empty `targets` value, the function:
  *   - Resolves a title for each target URI and sets `item.name` if it is currently
  *     missing or empty.
- *   - Collects icon strings for each target's available views and appends any new
+ *   - Collects icon strings for each target's views and appends any new
  *     values to `item.icons` (duplicates are removed; existing entries are preserved).
+ *   - If the item opens a single document, puts the icon of the view it opens with first and
+ *     sets `item.highlightFirstIcon`. An item with several targets opens a list, so it has no such view.
  *
  * Title/icon resolution per target URI:
- *   - URIs of type `"doc"` (`xmldb:exist://...`): looked up in the backend. All documents of
- *     all items that lack a name or icons are resolved with a single `getLinkTargets` request.
- *     Items that already have both are not looked up. If the request fails, the target
- *     contributes no title and no icons.
+ *   - URIs of type `"doc"` (`xmldb:exist://...`): looked up in the backend, including their `#id`,
+ *     which decides the view they open with. All targets that are needed (those of items that open a
+ *     single document, or that lack a name or icons) are resolved with a single `getLinkTargets`
+ *     request. If the request fails, the target contributes no title and no icons.
  *   - URIs of type `"externalLink"`: title is the URI string itself; icon is `"open_in_new"`.
  *   - URIs of type `"selfLink"`: title is the URI string itself; icon is `"refresh"`.
  *
@@ -299,10 +348,14 @@ export async function enrichNavigatorData(navigatorData) {
         .map(item => [item, parseTargets(item.targets)])
         .filter(([, parsedTargets]) => parsedTargets.length > 0));
     const items = [...parsedTargetsByItem.keys()];
-    const docInfos = await fetchDocInfos(items.filter(item => !item.name || !item.icons?.length)
+    const opensDocument = (item) => {
+        const parsedTargets = parsedTargetsByItem.get(item);
+        return parsedTargets.length === 1 && getUriType(parsedTargets[0].target) === "doc";
+    };
+    const docInfos = await fetchDocInfos(items.filter(item => opensDocument(item) || !item.name || !item.icons?.length)
         .flatMap(item => parsedTargetsByItem.get(item))
-        .filter(({ target }) => getUriType(target) === "doc")
-        .map(({ target }) => splitUri(target).doc));
+        .map(({ target }) => target)
+        .filter(target => getUriType(target) === "doc"));
 
     for (const item of items) {
         const parsedTargets = parsedTargetsByItem.get(item);
@@ -311,7 +364,10 @@ export async function enrichNavigatorData(navigatorData) {
         if (!item.name) {
             item.name = infos.map(info => info.title).filter(Boolean).join(" & ");
         }
-        item.icons = [...new Set([...(item.icons ?? []), ...infos.flatMap(info => info.icons)])];
+        const viewIcons = infos.flatMap(info => info.icons);
+        item.highlightFirstIcon = opensDocument(item) && viewIcons.length > 0;
+        const firstIcons = item.highlightFirstIcon ? viewIcons.slice(0, 1) : [];
+        item.icons = [...new Set([...firstIcons, ...(item.icons ?? []), ...viewIcons])];
         item.targets = buildItemTargets(parsedTargets);
     }
 
@@ -337,33 +393,29 @@ function removeEmptyCategories(nodes) {
 }
 
 /**
- * Looks up the title and the icons of the views of documents with a single request.
- * @param {string[]} docs - Document URIs, duplicates are fine
- * @returns {Promise<Map<string, {title: string|null, icons: string[]}>>} Keyed by document URI
+ * Looks up the title and the icons of the views of document targets with a single request.
+ * @param {string[]} targets - Document URIs, with their `#id` if they have one; duplicates are fine
+ * @returns {Promise<Map<string, {title: string|null, icons: string[]}>>} Keyed by target
  */
-async function fetchDocInfos(docs) {
-    const uniqueDocs = [...new Set(docs)];
+async function fetchDocInfos(targets) {
+    const uniqueDocs = [...new Set(targets)];
     const infos = new Map();
     if (uniqueDocs.length === 0) return infos;
 
     const linkTargets = await getLinkTargets(uniqueDocs, appState.language, appState.edition.doc);
     for (const linkTarget of linkTargets ?? []) {
-        infos.set(linkTarget.uri, { title: linkTarget.title || null, icons: getViewIcons(linkTarget.views) });
+        infos.set(linkTarget.uri, {
+            title: linkTarget.title || null,
+            icons: viewIconsFor({ views: linkTarget.views, internalIdType: linkTarget.internalIdType, viewTypes: appConfig.viewTypes })
+        });
     }
     return infos;
-}
-
-/** The icons of the views that the app can show. */
-function getViewIcons(views) {
-    return (views ?? [])
-        .map(view => appConfig.availableViews.find(availableView => availableView.view === view.type)?.icon)
-        .filter(Boolean);
 }
 
 /** Title and icons of one target URI. Documents that were not looked up yield neither. */
 function getTargetInfo(target, docInfos) {
     const uriType = getUriType(target);
-    if (uriType === "doc") return docInfos.get(splitUri(target).doc) ?? { title: null, icons: [] };
+    if (uriType === "doc") return docInfos.get(target) ?? { title: null, icons: [] };
     return { title: target, icons: [uriType === "selfLink" ? "refresh" : "open_in_new"] };
 }
 
