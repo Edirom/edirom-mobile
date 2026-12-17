@@ -48,30 +48,64 @@ export function getEditionOverlayStylesheetUrl() {
 // How long the glyph fonts may take before the badges are drawn anyway.
 const FONTS_TIMEOUT_MS = 3000;
 
+// Marks the links of an edition's own stylesheet (preference `additional_css_path`) that this module added.
+const EDITION_STYLESHEET_ATTRIBUTE = "data-edirom-edition-stylesheet";
+
+// The loads of the stylesheets this module added and that are still in the page, by href.
+const stylesheetLoads = new Map();
+
 // Settled once the stylesheets given to ensureAnnotationStylesheets are loaded (or have failed to load).
 let stylesheetsReady = Promise.resolve();
+
+/** The URLs of the current edition's own stylesheet, in both forms (see the two functions above). */
+function currentEditionStylesheetUrls() {
+    return new Set([getEditionStylesheetUrl(), getEditionOverlayStylesheetUrl()].filter(Boolean));
+}
+
+/**
+ * Removes the stylesheets of other editions from the page. Unlike Edirom-Frontend, which reloads the page for
+ * another edition, Mobile changes the edition in place, and an edition's CSS must not style the next one. Call
+ * it once the preferences of the new edition are loaded.
+ */
+export function removeStaleEditionStylesheets() {
+    const current = currentEditionStylesheetUrls();
+    let removed = false;
+    for (const link of document.head.querySelectorAll(`link[${EDITION_STYLESHEET_ATTRIBUTE}]`)) {
+        if (current.has(link.href)) continue;
+        link.remove();
+        stylesheetLoads.delete(link.href);
+        removed = true;
+    }
+    // A removed link may never fire load or error, so it must not be waited for
+    if (removed) stylesheetsReady = Promise.all(stylesheetLoads.values());
+}
 
 /**
  * Loads stylesheets into the page, unless a link for the same href is already there. The edirom-image-viewer
  * clones its overlay stylesheets into its shadow root, where neither `getComputedStyle` of a probe in the page
  * nor `@font-face` (which shadow roots ignore) can see them. A failing stylesheet does not block anything.
+ * Stylesheets of an edition other than the current one are removed (see `removeStaleEditionStylesheets`).
  * @param {string[]} hrefs - Absolute URLs
  */
 export function ensureAnnotationStylesheets(hrefs) {
-    const pending = [];
+    removeStaleEditionStylesheets();
+    const editionUrls = currentEditionStylesheetUrls();
+    let added = false;
     for (const href of hrefs) {
         const existing = [...document.head.querySelectorAll('link[rel="stylesheet"]')].find(link => link.href === href);
         if (existing) continue;
-        pending.push(new Promise(resolve => {
-            const link = document.createElement("link");
-            link.rel = "stylesheet";
-            link.href = href;
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = href;
+        if (editionUrls.has(href)) link.setAttribute(EDITION_STYLESHEET_ATTRIBUTE, "");
+        stylesheetLoads.set(link.href, new Promise(resolve => {
             link.addEventListener("load", resolve, { once: true });
             link.addEventListener("error", resolve, { once: true });
-            document.head.appendChild(link);
         }));
+        document.head.appendChild(link);
+        added = true;
     }
-    if (pending.length) stylesheetsReady = Promise.all([stylesheetsReady, ...pending]);
+    if (added) stylesheetsReady = Promise.all(stylesheetLoads.values());
 }
 
 /** @returns {string} the class list of a badge for the category tokens, as the Frontend measures it */

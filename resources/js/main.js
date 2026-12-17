@@ -11,6 +11,7 @@ import { resetNavigatorData } from "./navigator.js";
 import { createViewWindow } from "./views.js";
 import { paramsFromLocation, readDocumentLink } from "./documentLink.js";
 import { planContextNavigation } from "./contextPlan.js";
+import { removeStaleEditionStylesheets } from "./annotationSymbols.js";
 
 
 /**
@@ -98,6 +99,8 @@ export async function initEdition({ editionId = null, workId = null, connectionI
     // The edition's preferences can set another language than the default preferences did at startup (like in
     // Edirom-Frontend's loadEdiromForEdition). Settle the language before anything is requested for the edition.
     await applyLanguage(appState.edition.doc);
+    // The CSS of the edition shown before must not style this one
+    removeStaleEditionStylesheets();
 
     const worksInEdition = await getWorks(appState.edition.doc);
     setAppState({ worksInEdition });

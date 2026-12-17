@@ -185,6 +185,8 @@ export function loadLink(targets, updateExistingViewWindow = true, createNewView
                 return true;
             }
         }
+        // Neither updated in place nor opened: the loop below would only repeat the in-place check
+        return false;
     }
 
     for (let target of targets) {
@@ -195,7 +197,8 @@ export function loadLink(targets, updateExistingViewWindow = true, createNewView
         }
         else {
             if (updateExistingViewWindow) {
-                if (appState.page === "views" && splitTargetIntoDocAndIds(appState.viewWindow.target).doc === splitTargetIntoDocAndIds(target.target).doc) {
+                // The target is null while the first view window is still loading
+                if (appState.page === "views" && splitTargetIntoDocAndIds(appState.viewWindow.target ?? '').doc === splitTargetIntoDocAndIds(target.target).doc) {
                     let viewContentDiv = document.querySelector("#view-content");
                     updateCurrentView(target.target, viewContentDiv, config);
                     return true;

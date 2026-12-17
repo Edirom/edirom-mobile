@@ -576,31 +576,46 @@ async function switchView(viewsContainer, newView, target, config, views, restor
     setAppState({ viewWindow: { ...appState.viewWindow, target, viewSpecificTarget } });
 }
 
+/** Counts the calls of `updateCurrentView`, so that the data of a superseded update is dropped. */
+let viewUpdateCount = 0;
+
 /**
  * Updates the currently displayed view with new target data using the stored
  * update function. Also writes the new target to `appState.viewWindow.target`.
+ *
+ * The data is only written if the view is still the one the update was started for, and no newer update has
+ * been started since: the user may have chosen another view type (or left the window) while it was loading.
+ * The window shows the new target from the start, so a view type chosen meanwhile is built for it.
  * @param {string} target - The document URI (with optional `#id` fragment) to load
  * @param {HTMLElement} viewContentDiv - The container element holding the active view component
  * @param {Object} [config={}] - Additional link config (currently unused)
  */
 export async function updateCurrentView(target, viewContentDiv, config = {}) {
-    if (currentViewUpdate) {
-        const viewSpecificTarget = resolveViewSpecificTarget(appState.viewWindow.view, target, currentViewDocumentViews);
-        resetContentLoadingState();
-        const loadingToken = showContentLoading();
-        let mainData, subsetData;
-        try {
-            ({ mainData, subsetData } = await currentViewUpdate(viewSpecificTarget, viewContentDiv));
-        } finally {
-            hideContentLoading(loadingToken);
-        }
-        const { ids } = splitTargetIntoDocAndIds(viewSpecificTarget);
-        applyViewData(mainData, subsetData, true, ids.length > 1);
-        setAppState({ viewWindow: { ...appState.viewWindow, target, viewSpecificTarget } });
-        currentViewTarget = target;
-    } else {
+    if (!currentViewUpdate) {
         console.warn(`No update function defined for view type: ${appState.viewWindow.view}`);
+        return;
     }
+
+    const update = currentViewUpdate;
+    const setData = currentViewSetData;
+    const updateId = ++viewUpdateCount;
+    const viewSpecificTarget = resolveViewSpecificTarget(appState.viewWindow.view, target, currentViewDocumentViews);
+    currentViewTarget = target;
+
+    resetContentLoadingState();
+    const loadingToken = showContentLoading();
+    let mainData, subsetData;
+    try {
+        ({ mainData, subsetData } = await update(viewSpecificTarget, viewContentDiv));
+    } finally {
+        hideContentLoading(loadingToken);
+    }
+    // Another view took over (another view type, another window) or a newer update was started meanwhile
+    if (currentViewSetData !== setData || updateId !== viewUpdateCount) return;
+
+    const { ids } = splitTargetIntoDocAndIds(viewSpecificTarget);
+    applyViewData(mainData, subsetData, true, ids.length > 1);
+    setAppState({ viewWindow: { ...appState.viewWindow, target, viewSpecificTarget } });
 }
 
 /**
