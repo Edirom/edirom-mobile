@@ -99,6 +99,13 @@ test("the preferences and language files are not aborted with the content loadin
     assert.ok(calls[2].options.signal instanceof AbortSignal);
 });
 
+test("the requests for the navigator data are not aborted with the content loading", async () => {
+    await api.getNavigatorConfig("edId", "work", "de", "ed");
+    await api.getLinkTargets(["a#1"], "de", "ed");
+    assert.equal(calls[0].options.signal, null);
+    assert.equal(calls[1].options.signal, null);
+});
+
 test("getPreferences and getLanguageFile ask for JSON and pass the edition", async () => {
     await api.getPreferences("ed");
     await api.getLanguageFile("de", "ed");

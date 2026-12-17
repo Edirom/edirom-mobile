@@ -313,7 +313,8 @@ export async function getWorks(editionDoc, backendUrl = appConfig.backendUrl) {
 
 
 /**
- * Fetches the navigator configuration for a given edition and work.
+ * Fetches the navigator configuration for a given edition and work. Not tied to the content loading, which is
+ * aborted when the page changes: the config belongs to the work and is kept for when the navigator is shown again.
  * @param {string} editionId - The edition ID
  * @param {string} workId - The work ID
  * @param {string} lang - The language code
@@ -322,7 +323,7 @@ export async function getWorks(editionDoc, backendUrl = appConfig.backendUrl) {
  * @returns {Promise<Object|null>} The navigator config object, or null on error
  */
 export async function getNavigatorConfig(editionId, workId, lang, edition, backendUrl = appConfig.backendUrl) {
-    const navigatorConfig = await fetchJSON(buildUrl("getNavigatorConfig.xql", { editionId, workId, lang, edition, mode: "json" }, backendUrl));
+    const navigatorConfig = await fetchJSON(buildUrl("getNavigatorConfig.xql", { editionId, workId, lang, edition, mode: "json" }, backendUrl), { signal: null });
     return navigatorConfig;
 }
 
@@ -340,7 +341,8 @@ export function getLinkTarget(uri, lang, edition, backendUrl = appConfig.backend
 
 /**
  * Fetches the metadata (title, available views, ...) of several link target URIs in one request.
- * Sent as POST, so the number of URIs is not limited by the URL length.
+ * Sent as POST, so the number of URIs is not limited by the URL length. Not tied to the content loading, which is
+ * aborted when the page changes: the result is stored with the navigator data, which would be left without icons.
  * @param {string[]} uris - The target URIs
  * @param {string} lang - The language code
  * @param {string} edition - The edition URI
@@ -353,7 +355,7 @@ export function getLinkTargets(uris, lang, edition, backendUrl = appConfig.backe
     body.append("lang", lang ?? appState.language);
     body.append("edition", edition);
     // The parameters are in the body, so the URL is just the endpoint.
-    return fetchJSON(`${backendUrl}data/xql/getLinkTargets.xql`, { method: "POST", body });
+    return fetchJSON(`${backendUrl}data/xql/getLinkTargets.xql`, { method: "POST", body, signal: null });
 }
 
 /**

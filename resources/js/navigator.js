@@ -38,6 +38,12 @@ const INITIAL_VIEW_ICON_STYLES = `
 /** Identifies the latest request for concordance data, so that the results of superseded ones are dropped. */
 let concordanceRequestId = 0;
 
+/**
+ * Identifies the work the navigator state belongs to. Its requests are not aborted when the page changes (see
+ * api.js), so a config can arrive after the state was reset for another work.
+ */
+let navigatorStateId = 0;
+
 /** Merges `updates` into `appState.navigatorData`. */
 function updateNavigatorState(updates) {
     setAppState({ navigatorData: { ...appState.navigatorData, ...updates } });
@@ -47,6 +53,7 @@ function updateNavigatorState(updates) {
  * Empties the navigator state, for a new work. Concordance data that is still being built is discarded.
  */
 export function resetNavigatorData() {
+    navigatorStateId++;
     concordanceRequestId++;
     setAppState({ navigatorData: createNavigatorData() });
 }
@@ -139,9 +146,9 @@ async function fetchEnrichedNavigatorConfig() {
  * @returns {Promise<Object|null>} The enriched navigator data, or null if the request failed
  */
 async function loadNavigatorConfig() {
-    const workId = appState.work.id;
+    const stateId = navigatorStateId;
     const navigatorData = await fetchEnrichedNavigatorConfig();
-    if (navigatorData && appState.work.id === workId) {
+    if (navigatorData && stateId === navigatorStateId) {
         updateNavigatorState({ config: navigatorData });
     }
     return navigatorData;
