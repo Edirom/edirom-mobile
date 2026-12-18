@@ -172,19 +172,76 @@ body > header > div:last-child {
   line-height: 1;
 }
 
-#view-header .view-select-container select {
+/* The dropdown: the container draws the box and the icon sits next to the select in normal flow. The icon must
+   not be laid over the select with its padding as the gap: Safari (WebKit) renders a <select> natively and
+   discards its padding, so the name of the view started under the icon there (Chrome and Firefox honour it). */
+#view-header .view-select-container.has-dropdown {
+  box-sizing: border-box;
   max-width: 140px;
+  background-color: var(--secondary-color);
+  border: 1px solid var(--primary-color);
+  border-radius: 4px;
+  padding-left: 5px;
+}
+
+#view-header .view-select-container.has-dropdown edirom-icon {
+  position: static;
+  flex: 0 0 auto;
+  margin-right: 4px;
+}
+
+#view-header .view-select-container select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: hidden;
   text-overflow: ellipsis;
-  background-color: var(--secondary-color);
+  background-color: transparent;
   color: var(--primary-color);
-  border: 1px solid var(--primary-color);
-  padding: 4px 4px 4px 29px;
-  border-radius: 4px;
+  border: 0;
+  padding: 4px 4px 4px 0;
   font-family: inherit;
   font-size: 14px;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* The box is the container, so the focus ring is too (not the borderless select inside it) */
+#view-header .view-select-container.has-dropdown:focus-within {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+}
+
+#view-header .view-select-container select:focus {
+  outline: none;
+}
+
+/* Safari only (-apple-system-body is a WebKit-only value; Chrome and Firefox skip this block). Its native
+   dropdown adds a wide inner margin left and right of the name that cannot be reduced with padding. Without
+   the native look the padding applies as in other browsers, and the arrow is drawn here instead. */
+@supports (font: -apple-system-body) {
+  #view-header .view-select-container select {
+    -webkit-appearance: none;
+    appearance: none;
+    min-height: 28px;
+    border-radius: 0;
+  }
+
+  #view-header .view-select-container.has-dropdown {
+    color: var(--primary-color);
+  }
+
+  #view-header .view-select-container.has-dropdown::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    margin: 0 8px 3px 0;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
 }
 
 /* A single view: same place and size as the dropdown, without its border */
