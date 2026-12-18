@@ -420,6 +420,7 @@ function buildViewSelector(views, activeView, viewHeaderContainer) {
         return selectContainer;
     }
 
+    selectContainer.classList.add("has-dropdown");
     const viewSelect = document.createElement("select");
     viewSelect.setAttribute("aria-label", getLangString("view.window.TopBar_View", "View"));
 
